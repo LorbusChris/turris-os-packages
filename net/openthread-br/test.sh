@@ -12,22 +12,30 @@ openthread-br)
 	# the string the generic version check matches.
 	otbr-agent --version
 
-	# Use -h rather than --version here: ot-ctl has no version option at
-	# this release (openthread/openthread#13424 adds one, but the openthread
-	# bundled here predates it), so -h is the option that exits inside the
-	# parser. The older hazard -- a segfault on any unrecognized long
+	# -h exits inside ot-ctl's option parser without contacting the
+	# daemon. The older hazard -- a segfault on any unrecognized long
 	# option, from a getopt_long() array missing its terminating entry --
 	# is fixed in the openthread this release bundles
 	# (openthread/openthread#13423).
+	# A usage exit of 0 or 1 both mean the parser ran to completion;
+	# anything else (a crash reports 128+signal) is what this catches.
+	# Only stdout is dropped: ot-ctl's own diagnostics belong in the CI
+	# log, where they say what went wrong next to the status below.
+	set +e
 	ot-ctl -h >/dev/null
-	;;
-
-luci-app-openthread)
-	# LuCI views and an rpcd controller only; nothing executable to exercise.
+	rc=$?
+	set -e
+	case $rc in
+	0|1) ;;
+	*)
+		echo "test.sh: ot-ctl -h exited with status $rc" >&2
+		exit 1
+		;;
+	esac
 	;;
 
 *)
-	echo "test.sh: unknown package '$PKG_NAME' — refusing to silently pass" >&2
+	echo "test.sh: unknown package '$PKG_NAME', refusing to silently pass" >&2
 	echo "test.sh: update net/openthread-br/test.sh to cover this package" >&2
 	exit 1
 	;;
