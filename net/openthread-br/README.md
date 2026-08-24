@@ -61,20 +61,19 @@ package was built from.
 
 ### Firewall support
 
-The upstream Thread ingress filter is a shell script driving `ip6tables` and
+The legacy Thread ingress filter is a shell script driving `ip6tables` and
 `ipset`, which is a poor fit for a firewall4 system. This package instead
-carries the in-process nftables backend proposed in
-[ot-br-posix#3325](https://github.com/openthread/ot-br-posix/pull/3325), which
-is the feature asked for in
-[ot-br-posix#1675](https://github.com/openthread/ot-br-posix/issues/1675), and
-builds with `OTBR_NFTABLES=ON`. otbr-agent then talks to nftables over netlink
-and needs no iptables or ipset at all. Setting `OTBR_NFTABLES` also forces
+builds otbr-agent's in-process nftables backend, the feature asked for in
+[ot-br-posix#1675](https://github.com/openthread/ot-br-posix/issues/1675),
+with `OTBR_NFTABLES=ON`. otbr-agent then talks to nftables over netlink and
+needs no iptables or ipset at all. Setting `OTBR_NFTABLES` also forces
 `OT_FIREWALL` off, so the OpenThread core ipset producer does not run
 alongside it.
 
 The filtering is split across two nftables tables, and it has to be:
 
-`inet otbr` is created and maintained by otbr-agent. It holds the ingress
+`inet otbr_<thread-if>`, named after the Thread interface (`otbr_wpan0` for
+`wpan0`), is created and maintained by otbr-agent. It holds the ingress
 filter, whose two prefix sets are rebuilt from Thread network data every time
 the mesh changes, covering the on-mesh prefixes and the mesh-local /64. That
 cannot be expressed in firewall4, which renders a static ruleset from UCI and
@@ -98,15 +97,9 @@ decision to leave the REST API off.
 `fw4 flush` deletes every table in the ruleset, not just its own, and that is
 what `/etc/init.d/firewall stop` runs. On a Turris router that takes out
 `inet turris-sentinel`, `ip bcp38` and the `mangle` tables along with
-`inet otbr`.
-
-Packages that own a table handle this by registering a firewall4 include, which
-fw4 runs on every start and reload; `bcp38` and `sentinel-firewall` both do, and
-both come back on the next `/etc/init.d/firewall start`. Theirs simply rebuild
-unconditionally, because their rules come from UCI and a shell script can
-regenerate them. Ours cannot: the ingress sets are built by otbr-agent from live
-Thread network data, so the include instead notices the table has gone and
-brings the Thread interface back up, letting otbr-agent rebuild it.
+otbr-agent's. otbr-agent notices its table is gone and puts it back at once.
+`bcp38` and `sentinel-firewall` register a firewall4 include instead, which
+rebuilds theirs on the next `/etc/init.d/firewall start`.
 
 Not every table recovers, though. `ip mangle` and `ip6 mangle` are the
 compatibility tables that `iptables-nft` creates on demand, they have no owner
