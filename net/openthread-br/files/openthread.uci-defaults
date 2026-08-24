@@ -62,10 +62,6 @@ uci -q batch <<-EOF
 	set firewall.thread_mdns.proto='udp'
 	set firewall.thread_mdns.dest_port='5353'
 	set firewall.thread_mdns.target='ACCEPT'
-
-	set firewall.openthread_include=include
-	set firewall.openthread_include.type='script'
-	set firewall.openthread_include.path='/usr/libexec/openthread/firewall.sh'
 EOF
 
 uci -q commit "$FW"
