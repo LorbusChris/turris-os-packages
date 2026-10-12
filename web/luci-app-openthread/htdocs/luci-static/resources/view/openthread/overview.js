@@ -972,29 +972,41 @@ function filterModal(title, intro, warning, buttonLabel, buttonClass, action) {
 }
 
 // Thread cannot evict a device, so every direction of the MAC filter
-// deserves the same caveats before it fires.
-var blockWarning = function() {
-	return [
+// deserves the same caveats before it fires. Blocking with the filter off
+// also turns it on, which is a router-wide change and has to be on screen
+// before it is claimed as acknowledged.
+var blockWarning = function(activatesDenylist) {
+	var w = [];
+	if (activatesDenylist)
+		w.push(_('The MAC filter is currently off on this border router. Blocking this device also switches it to denylist mode, a router-wide setting that from then on decides which devices are refused.'),
+			E('br'), E('br'));
+	w.push(
 		_('This is not an eviction: Thread has no operation to remove a device from a network. The device keeps the network credentials, drops out of this router only once its link times out (usually a few minutes), and can rejoin through another router in the mesh. The block is also lost when the border router restarts.'),
 		E('br'), E('br'),
-		_('To remove a device for good, change the network key from the network settings, which requires commissioning every other device again.')
-	];
+		_('To remove a device for good, change the network key from the network settings, which requires commissioning every other device again.'));
+	return w;
 };
 
 function handleBlock(bss, neigh) {
 	var name = bss.Hostname || bss.ExtAddress || '?';
+	// The row is rendered either with the filter off or with the denylist
+	// already on; only the first case is a mode change, and only there does
+	// the modal spell one out.
+	var activates = (neigh.macfilter == 'disable');
 	filterModal(_('Block device'),
 		[ _('Stop accepting traffic from'), ' ', E('strong', {}, [ name ]), ' ',
 			_('on this border router.') ],
-		blockWarning(),
+		blockWarning(activates),
 		_('Block'), 'cbi-button cbi-button-negative',
 		function() {
 			// Passing the mode along switches the filter on when this is
 			// the only entry; the daemon reports an existing entry as
-			// Already and leaves the mode alone next to leftovers. This
-			// modal is the acknowledgement the backend's mode-activation
-			// guard asks for.
-			return callMacfilterAdd(bss.ExtAddress, 'denylist', true);
+			// Already and leaves the mode alone next to leftovers. The
+			// acknowledgement the backend's mode-activation guard asks for
+			// is only ours to give when the modal named the switch, so it
+			// is true exactly then: if the mode drifted under a
+			// two-second-old row, unconfirmed_mode is the right answer.
+			return callMacfilterAdd(bss.ExtAddress, 'denylist', activates);
 		});
 }
 
@@ -1003,10 +1015,12 @@ function handleAllowlistBlock(bss) {
 	filterModal(_('Block device'),
 		[ _('Stop accepting traffic from'), ' ', E('strong', {}, [ name ]), ' ',
 			_('on this border router by removing it from the allowlist.') ],
-		blockWarning(),
+		blockWarning(false),
 		_('Block'), 'cbi-button cbi-button-negative',
 		function() {
-			return callMacfilterRemove(bss.ExtAddress, 'allowlist', true);
+			// The row was rendered under the allowlist, so this changes one
+			// entry and no mode. Nothing to confirm.
+			return callMacfilterRemove(bss.ExtAddress, 'allowlist');
 		});
 }
 
@@ -1018,7 +1032,11 @@ function handleAllow(bss) {
 		[ _('This does not commission the device: joining the network still requires its credentials. The filter list is kept in memory and does not survive a border router restart.') ],
 		_('Allow'), 'cbi-button cbi-button-positive',
 		function() {
-			return callMacfilterAdd(bss.ExtAddress, 'allowlist', true);
+			// Same here: the allowlist is already on, so no confirmation is
+			// due. Sending one would let a stale row turn the allowlist on
+			// with this device as its only entry, which blocks the rest of
+			// the mesh -- the very thing the guard exists for.
+			return callMacfilterAdd(bss.ExtAddress, 'allowlist');
 		});
 }
 
