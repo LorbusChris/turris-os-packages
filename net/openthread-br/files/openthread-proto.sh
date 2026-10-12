@@ -79,7 +79,7 @@ proto_openthread_setup() {
 	mkdir -p /var/lib/thread
 
 	json_get_vars backbone_network dataset device radio_url rcp \
-		rcp_firmware_update:1 uart_baudrate:0 uart_flow_control:1 verbose:0
+		rcp_firmware_update:0 uart_baudrate:0 uart_flow_control:1 verbose:0
 
 	[ -n "$backbone_network" ] || proto_openthread_setup_error "$interface" MISSING_BACKBONE_NETWORK
 	proto_add_host_dependency "$interface" "" "$backbone_network"
@@ -100,10 +100,14 @@ proto_openthread_setup() {
 			# This runs here rather than under the launched command: a
 			# flash can take minutes, and it must not race the bounded
 			# wait for the agent's ubus object below.
-			RCPTTY=
-			eval "$("$RCP_PROG" \
+			#
+			# Pick the one value we need out of the output rather than
+			# evaluating it: otbr-rcp sources every firmware handler in
+			# /usr/share/openthread-rcp/, and a handler that prints to
+			# stdout would otherwise have its output run as root here.
+			RCPTTY="$("$RCP_PROG" \
 				$([ "$rcp_firmware_update" -eq 0 ] || echo --update) \
-				"${rcp:-any}")"
+				"${rcp:-any}" | sed -n 's/^RCPTTY=//p')"
 			[ -n "$RCPTTY" ] || \
 				proto_openthread_setup_retry "$interface" RCP_NOT_FOUND
 			radio_url="spinel+hdlc+uart://$RCPTTY"

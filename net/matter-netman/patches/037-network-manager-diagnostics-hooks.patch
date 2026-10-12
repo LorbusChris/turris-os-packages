@@ -33,11 +33,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  src/platform/Linux/ConnectivityUtils.cpp          | 10 ++++++++++
  4 files changed, 34 insertions(+), 2 deletions(-)
 
-diff --git a/src/app/clusters/thread-network-diagnostics-server/CodegenIntegration.cpp b/src/app/clusters/thread-network-diagnostics-server/CodegenIntegration.cpp
-index 7bc1aef635..e9ece74084 100644
 --- a/src/app/clusters/thread-network-diagnostics-server/CodegenIntegration.cpp
 +++ b/src/app/clusters/thread-network-diagnostics-server/CodegenIntegration.cpp
-@@ -39,10 +39,12 @@ constexpr size_t kThreadNetworkDiagnosticsMaxClusterCount =
+@@ -39,10 +39,12 @@ constexpr size_t kThreadNetworkDiagnosti
  
  LazyRegisteredServerCluster<ThreadNetworkDiagnosticsCluster> gServers[kThreadNetworkDiagnosticsMaxClusterCount];
  
@@ -68,8 +66,6 @@ index 7bc1aef635..e9ece74084 100644
  void MatterThreadNetworkDiagnosticsClusterInitCallback(EndpointId endpointId)
  {
      IntegrationDelegate integrationDelegate;
-diff --git a/src/app/clusters/thread-network-diagnostics-server/ThreadNetworkDiagnosticsProvider.h b/src/app/clusters/thread-network-diagnostics-server/ThreadNetworkDiagnosticsProvider.h
-index 619dce5e39..38c3153695 100644
 --- a/src/app/clusters/thread-network-diagnostics-server/ThreadNetworkDiagnosticsProvider.h
 +++ b/src/app/clusters/thread-network-diagnostics-server/ThreadNetworkDiagnosticsProvider.h
 @@ -31,4 +31,10 @@ public:
@@ -83,11 +79,9 @@ index 619dce5e39..38c3153695 100644
 +void SetDefaultThreadNetworkDiagnosticsProvider(ThreadNetworkDiagnosticsProvider * provider);
 +
  } // namespace chip::app::Clusters::ThreadNetworkDiagnostics
-diff --git a/src/app/clusters/thread-network-directory-server/CodegenIntegration.h b/src/app/clusters/thread-network-directory-server/CodegenIntegration.h
-index ad61038bef..f7dbef351c 100644
 --- a/src/app/clusters/thread-network-directory-server/CodegenIntegration.h
 +++ b/src/app/clusters/thread-network-directory-server/CodegenIntegration.h
-@@ -46,6 +46,11 @@ public:
+@@ -54,6 +54,11 @@ public:
  
      CHIP_ERROR Init();
  
@@ -96,14 +90,12 @@ index ad61038bef..f7dbef351c 100644
 +    // that subscribers see them.
 +    ThreadNetworkDirectoryStorage & Storage() { return mStorage; }
 +
-     // Records a network the application knows of its own accord, e.g. the
-     // border router's own, replacing any entry with the same Extended PAN ID.
+     // Records a network the application knows of its own accord, e.g. the border router's own.
      CHIP_ERROR AddOrUpdateNetwork(const ThreadNetworkDirectoryStorage::ExtendedPanId & extendedPanId, ByteSpan dataset)
-diff --git a/src/platform/Linux/ConnectivityUtils.cpp b/src/platform/Linux/ConnectivityUtils.cpp
-index 2edb9a7e5c..785aef26d6 100644
+     {
 --- a/src/platform/Linux/ConnectivityUtils.cpp
 +++ b/src/platform/Linux/ConnectivityUtils.cpp
-@@ -621,6 +621,16 @@ CHIP_ERROR GetEthInterfaceName(char * ifname, size_t bufSize)
+@@ -621,6 +621,16 @@ CHIP_ERROR GetEthInterfaceName(char * if
      CHIP_ERROR err          = CHIP_ERROR_READ_FAILED;
      struct ifaddrs * ifaddr = nullptr;
  

@@ -24,8 +24,6 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  .../linux/include/CHIPProjectAppConfig.h            | 13 +++++++++++++
  1 file changed, 13 insertions(+)
 
-diff --git a/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h b/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
-index 40db276cd0..b0d488533c 100644
 --- a/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
 +++ b/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
 @@ -29,5 +29,18 @@
