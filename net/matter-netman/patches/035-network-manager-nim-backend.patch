@@ -43,8 +43,6 @@ Assisted-by: LLM
  create mode 100644 examples/network-manager-app/linux/NimBackendUbus.cpp
  create mode 100644 examples/network-manager-app/linux/NimBackendUbus.h
 
-diff --git a/examples/network-manager-app/linux/BUILD.gn b/examples/network-manager-app/linux/BUILD.gn
-index 580f03f830..3374286b14 100644
 --- a/examples/network-manager-app/linux/BUILD.gn
 +++ b/examples/network-manager-app/linux/BUILD.gn
 @@ -16,12 +16,28 @@ import("//build_overrides/build.gni")
@@ -77,7 +75,7 @@ index 580f03f830..3374286b14 100644
      "include/CHIPProjectAppConfig.h",
      "main.cpp",
    ]
-@@ -36,11 +52,12 @@ executable("matter-network-manager-app") {
+@@ -36,11 +52,12 @@ executable("matter-network-manager-app")
    defines = []
    include_dirs = [ "include" ]
  
@@ -92,7 +90,7 @@ index 580f03f830..3374286b14 100644
        "ThreadBROpenThreadUbus.cpp",
        "ThreadBROpenThreadUbus.h",
        "UboxUtils.cpp",
-@@ -55,7 +72,10 @@ executable("matter-network-manager-app") {
+@@ -55,7 +72,10 @@ executable("matter-network-manager-app")
        "ubus",
      ]
    } else {
@@ -104,9 +102,6 @@ index 580f03f830..3374286b14 100644
    }
  
    output_dir = root_out_dir
-diff --git a/examples/network-manager-app/linux/NimBackend.h b/examples/network-manager-app/linux/NimBackend.h
-new file mode 100644
-index 0000000000..e8cb29631f
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackend.h
 @@ -0,0 +1,76 @@
@@ -186,9 +181,6 @@ index 0000000000..e8cb29631f
 +NimBackend & GetNimBackend();
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimBackendFake.cpp b/examples/network-manager-app/linux/NimBackendFake.cpp
-new file mode 100644
-index 0000000000..a048935c63
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackendFake.cpp
 @@ -0,0 +1,73 @@
@@ -265,9 +257,6 @@ index 0000000000..a048935c63
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimBackendUbus.cpp b/examples/network-manager-app/linux/NimBackendUbus.cpp
-new file mode 100644
-index 0000000000..72efde7eb1
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackendUbus.cpp
 @@ -0,0 +1,68 @@
@@ -339,9 +328,6 @@ index 0000000000..72efde7eb1
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimBackendUbus.h b/examples/network-manager-app/linux/NimBackendUbus.h
-new file mode 100644
-index 0000000000..0424ad34bb
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackendUbus.h
 @@ -0,0 +1,49 @@
@@ -394,8 +380,6 @@ index 0000000000..0424ad34bb
 +};
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h b/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
-index fb2ed7e32a..40db276cd0 100644
 --- a/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
 +++ b/examples/network-manager-app/linux/include/CHIPProjectAppConfig.h
 @@ -29,9 +29,5 @@
@@ -408,8 +392,6 @@ index fb2ed7e32a..40db276cd0 100644
 -
  // Inherit defaults from config/standalone/CHIPProjectConfig.h
  #include <CHIPProjectConfig.h>
-diff --git a/examples/network-manager-app/linux/main.cpp b/examples/network-manager-app/linux/main.cpp
-index a086f58508..cf831a7a46 100644
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
 @@ -28,13 +28,7 @@
@@ -443,7 +425,7 @@ index a086f58508..cf831a7a46 100644
  void emberAfThreadNetworkDirectoryClusterInitCallback(EndpointId endpoint)
  {
      VerifyOrDie(!gThreadNetworkDirectoryServer);
-@@ -55,6 +48,7 @@ void emberAfThreadNetworkDirectoryClusterInitCallback(EndpointId endpoint)
+@@ -55,6 +48,7 @@ void emberAfThreadNetworkDirectoryCluste
  }
  
  std::optional<WiFiNetworkManagementServer> gWiFiNetworkManagementServer;
@@ -451,7 +433,7 @@ index a086f58508..cf831a7a46 100644
  void emberAfWiFiNetworkManagementClusterInitCallback(EndpointId endpoint)
  {
      VerifyOrDie(!gWiFiNetworkManagementServer);
-@@ -62,16 +56,12 @@ void emberAfWiFiNetworkManagementClusterInitCallback(EndpointId endpoint)
+@@ -62,16 +56,12 @@ void emberAfWiFiNetworkManagementCluster
  }
  
  std::optional<ThreadBorderRouterManagement::ServerInstance> gThreadBorderRouterManagementServer;
@@ -470,7 +452,7 @@ index a086f58508..cf831a7a46 100644
          .Init();
  }
  
-@@ -98,27 +88,31 @@ void emberAfNetworkIdentityManagementClusterInitCallback(EndpointId endpoint)
+@@ -98,27 +88,31 @@ void emberAfNetworkIdentityManagementClu
  
  static void ApplicationEarlyInit()
  {

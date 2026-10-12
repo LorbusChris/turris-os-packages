@@ -23,11 +23,9 @@ Assisted-by: LLM
  .../linux/ThreadBROpenThreadUbus.cpp          | 108 ++++++++++++++----
  1 file changed, 86 insertions(+), 22 deletions(-)
 
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-index 09a03ac458..0803ce7831 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-@@ -93,10 +93,27 @@ CHIP_ERROR OpenThreadUbusBorderRouterDelegate::GetDataset(Thread::OperationalDat
+@@ -93,10 +93,27 @@ CHIP_ERROR OpenThreadUbusBorderRouterDel
  
  using ErrorField = BlobMsgField<uint16_t, CHIP_CTST("Error")>;
  
@@ -56,7 +54,7 @@ index 09a03ac458..0803ce7831 100644
      VerifyOrExit(activeDataset.IsCommissioned(), err = CHIP_ERROR_INVALID_ARGUMENT);
      VerifyOrExit(mActiveDataset.IsEmpty(), err = CHIP_ERROR_INCORRECT_STATE);
      VerifyOrExit(mActivateDatasetCallback == nullptr, err = CHIP_ERROR_BUSY);
-@@ -106,22 +123,55 @@ void OpenThreadUbusBorderRouterDelegate::SetActiveDataset(const Thread::Operatio
+@@ -106,22 +123,55 @@ void OpenThreadUbusBorderRouterDelegate:
          BlobMsgBuf buf;
          buf.Add("dataset", activeDataset.AsByteSpan());
          ChipLogDetail(AppServer, "SetActiveDataset invoking on %d", mOtbr.ObjectID());
@@ -119,7 +117,7 @@ index 09a03ac458..0803ce7831 100644
      callback->OnActivateDatasetComplete(sequenceNum, err);
  }
  
-@@ -155,28 +205,42 @@ CHIP_ERROR OpenThreadUbusBorderRouterDelegate::SetPendingDataset(const Thread::O
+@@ -155,28 +205,42 @@ CHIP_ERROR OpenThreadUbusBorderRouterDel
  
  CHIP_ERROR OpenThreadUbusBorderRouterDelegate::RevertActiveDataset()
  {

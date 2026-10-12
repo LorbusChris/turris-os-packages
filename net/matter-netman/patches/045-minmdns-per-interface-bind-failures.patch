@@ -1,115 +1,174 @@
-From 21f8a704b454bf95683d18a71904fbc631654984 Mon Sep 17 00:00:00 2001
+From 5c69884a7439dbd726fa4bc72046be988cdb5cac Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 8 Aug 2026 20:52:50 +0200
-Subject: [PATCH] [minmdns] do not lose every endpoint when one interface fails
- to bind
+Subject: [PATCH] [minmdns] keep the endpoints Listen() could bind when others
+ fail
 
-ServerBase::Listen() walks the interfaces the ListenIterator offers and binds a
-UDP endpoint on each. Bind and Listen were wrapped in ReturnErrorOnFailure, so a
-single interface failing aborted the loop, and ShutdownOnError then tore down the
-endpoints that had already been created. One bad interface therefore left the
-node with no mDNS at all rather than with one interface fewer -- the advertiser
-reports "Failed to initialize advertiser" and the node is undiscoverable.
+ServerBase::Listen() gave up on the first interface whose endpoint could
+not be allocated, bound or listened on, and ShutdownOnError then tore
+down the endpoints already created, leaving the node with no mDNS at
+all. A router with many interfaces runs out of UDP endpoints before the
+last one (up to four per interface with the ephemeral query port), and
+LwIP refuses to bind an interface that is gone.
 
-The iterator reports what the platform said was usable at the moment it was
-asked, which is not a promise that the bind will still succeed. IPv6Bind() puts
-the interface index in sin6_scope_id, so an interface that goes away between
-enumeration and bind fails with ENODEV. Interfaces churn exactly when this loop
-runs -- a Thread border router bringing up wpan0, or a reconfiguration that
-recreates a bridge -- and re-running Listen() is also how the advertiser picks
-interface changes up, so the two coincide by design.
+Running out of endpoints, or of endpoint slots, now stops the loop and
+keeps what is bound; an interface that fails to bind or listen is
+skipped. A failed multicast join skips the interface too: an interface
+that went away since it was listed fails there, with ENODEV, and
+releasing its 5353 socket but registering an endpoint with only the
+query socket left one that IsListening() ignores and that sends queries
+down a vanished interface. Listen() can succeed having bound nothing;
+IsListening() says so. kDnssdInitialized is posted after the loop, only
+if an IPv6 endpoint exists. The ephemeral query port stays optional; without it,
+queries on that interface are sent from port 5353. Interface names are
+resolved where they are logged.
 
-Treat a failed bind or listen the way a failed multicast join is already treated:
-log it, skip the interface, and keep the ones that work. The unicast query port
-is handled the same way, since it is an optimisation on top of an endpoint that
-has already bound successfully and giving up there would discard it. Running out
-of endpoints stays fatal for the multicast endpoint -- that is a global resource
-problem, and skipping interfaces would not make it any better.
-
-Two consequences of making those failures survivable, handled here:
-
-- kDnssdInitialized is now posted only when the interface actually ended up with
-  an endpoint. Reaching the end of the loop body no longer proves one was
-  created, so the event would otherwise announce a DNS-SD that is not listening.
-- interfaceName is initialised before use. GetInterfaceName leaves the buffer
-  untouched when it fails, and it fails precisely for an interface that has gone
-  away -- the case these new log lines exist to report. The pre-existing
-  multicast-join log had the same hazard in a rarer branch.
-
-Note that Listen() can now return success having bound nothing at all, if every
-interface failed. IsListening() already exists to ask that question, and the
-alternative -- failing the whole server because the interface set was in flux --
-is what this change is removing.
-
-Tested on the network-manager example in a network namespace with two dummy
-interfaces, injecting ENODEV for the bind on the first. Before, the advertiser
-failed to initialise and nothing was published; after, the failure is logged for
-that interface and the node advertises on the other one.
+Unit tests: an interface that is gone among working ones is skipped, no
+usable interface leaves IsListening() false, and a pool with one
+endpoint left keeps the interface that got it. On the Linux network-manager example in a
+network namespace with two dummy interfaces and a bind failure injected
+on the first, the node advertises on the other.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit 459a57ed836c2060ea06662359c1dea8650b55fc)
 ---
- src/lib/dnssd/minimal_mdns/Server.cpp | 79 +++++++++++++++++++++------
- 1 file changed, 63 insertions(+), 16 deletions(-)
+ src/lib/dnssd/minimal_mdns/Server.cpp | 141 ++++++++++++++++----------
+ src/lib/dnssd/minimal_mdns/Server.h   |   3 +-
+ 2 files changed, 91 insertions(+), 53 deletions(-)
 
-diff --git a/src/lib/dnssd/minimal_mdns/Server.cpp b/src/lib/dnssd/minimal_mdns/Server.cpp
-index f59f84926c..858c2d5af0 100644
 --- a/src/lib/dnssd/minimal_mdns/Server.cpp
 +++ b/src/lib/dnssd/minimal_mdns/Server.cpp
-@@ -209,20 +209,45 @@ CHIP_ERROR ServerBase::Listen(chip::Inet::EndPointManager<chip::Inet::UDPEndPoin
+@@ -21,6 +21,7 @@
+ #include <utility>
  
+ #include <lib/dnssd/wire/DnsHeader.h>
++#include <lib/support/CHIPMemString.h>
+ #include <platform/CHIPDeviceLayer.h>
+ 
+ namespace mdns {
+@@ -29,28 +30,6 @@ using namespace chip::Dnssd;
+ 
+ namespace {
+ 
+-class ShutdownOnError
+-{
+-public:
+-    ShutdownOnError(ServerBase * s) : mServer(s) {}
+-    ~ShutdownOnError()
+-    {
+-        if (mServer != nullptr)
+-        {
+-            mServer->Shutdown();
+-        }
+-    }
+-
+-    CHIP_ERROR ReturnSuccess()
+-    {
+-        mServer = nullptr;
+-        return CHIP_NO_ERROR;
+-    }
+-
+-private:
+-    ServerBase * mServer;
+-};
+-
+ /**
+  * Extracts the Listening UDP Endpoint from an underlying ServerBase::EndpointInfo
+  */
+@@ -68,7 +47,10 @@ public:
+ class QuerySocketPickerDelegate : public ServerBase::BroadcastSendDelegate
+ {
+ public:
+-    chip::Inet::UDPEndPointHandle Accept(ServerBase::EndpointInfo * info) override { return info->mUnicastQueryUdp; }
++    chip::Inet::UDPEndPointHandle Accept(ServerBase::EndpointInfo * info) override
++    {
++        return info->mUnicastQueryUdp ? info->mUnicastQueryUdp : info->mListenUdp;
++    }
+ };
+ 
+ #else
+@@ -144,6 +126,24 @@ chip::Inet::IPAddress Get(chip::Inet::IP
+ namespace {
+ 
+ #if CHIP_ERROR_LOGGING
++// Human readable interface name, or "???" if it cannot be fetched.
++class InterfaceName
++{
++public:
++    explicit InterfaceName(chip::Inet::InterfaceId interfaceId)
++    {
++        if (interfaceId.GetInterfaceName(mName, sizeof(mName)) != CHIP_NO_ERROR)
++        {
++            chip::Platform::CopyString(mName, "???");
++        }
++    }
++
++    const char * Get() const { return mName; }
++
++private:
++    char mName[chip::Inet::InterfaceId::kMaxIfNameLength];
++};
++
+ const char * AddressTypeStr(chip::Inet::IPAddressType addressType)
+ {
+     switch (addressType)
+@@ -205,29 +205,41 @@ CHIP_ERROR ServerBase::Listen(chip::Inet
+     chip::Inet::InterfaceId interfaceId = chip::Inet::InterfaceId::Null();
+     chip::Inet::IPAddressType addressType;
+ 
+-    ShutdownOnError autoShutdown(this);
+-
      while (it->Next(&interfaceId, &addressType))
      {
-+        // GetInterfaceName leaves the buffer untouched when it fails, and it fails for exactly the
-+        // interface this loop is about to have trouble with: one that has gone away since the
-+        // iterator listed it. Name it the way BroadcastImpl below does rather than logging
-+        // whatever the stack happened to hold.
-+        char interfaceName[chip::Inet::InterfaceId::kMaxIfNameLength];
-+        if (interfaceId.GetInterfaceName(interfaceName, sizeof(interfaceName)) != CHIP_NO_ERROR)
-+        {
-+            strcpy(interfaceName, "???");
-+        }
-+
-+        // Running out of endpoints is a global resource problem rather than something about this
-+        // interface, and skipping interfaces would not make it any better, so it stays fatal.
          chip::Inet::UDPEndPointHandle listenUdp;
-         ReturnErrorOnFailure(udpEndPointManager->NewEndPoint(listenUdp));
- 
+-        ReturnErrorOnFailure(udpEndPointManager->NewEndPoint(listenUdp));
+-
 -        ReturnErrorOnFailure(listenUdp->Bind(addressType, chip::Inet::IPAddress::Any, port, interfaceId));
-+        // Binding and listening, on the other hand, are per-interface: an interface the iterator
-+        // reports as usable can still fail here, for instance while it is being reconfigured.
-+        // Failing the whole call would leave the server with no endpoints at all, so skip that
-+        // interface and keep the ones that do work.
-+        CHIP_ERROR err = listenUdp->Bind(addressType, chip::Inet::IPAddress::Any, port, interfaceId);
-+        if (err != CHIP_NO_ERROR)
-+        {
-+            ChipLogError(DeviceLayer, "MDNS failed to bind to %s for address type %s: %" CHIP_ERROR_FORMAT, interfaceName,
-+                         AddressTypeStr(addressType), err.Format());
-+            continue;
-+        }
- 
+-
 -        ReturnErrorOnFailure(listenUdp->Listen(OnUdpPacketReceived, nullptr /*OnReceiveError*/, this));
-+        err = listenUdp->Listen(OnUdpPacketReceived, nullptr /*OnReceiveError*/, this);
++        CHIP_ERROR err = udpEndPointManager->NewEndPoint(listenUdp);
 +        if (err != CHIP_NO_ERROR)
 +        {
-+            ChipLogError(DeviceLayer, "MDNS failed to listen on %s for address type %s: %" CHIP_ERROR_FORMAT, interfaceName,
-+                         AddressTypeStr(addressType), err.Format());
-+            continue;
++            // Out of endpoints: keep the interfaces already bound.
++            ChipLogError(DeviceLayer, "MDNS failed to allocate an endpoint for %s: %" CHIP_ERROR_FORMAT,
++                         InterfaceName(interfaceId).Get(), err.Format());
++            break;
 +        }
  
 -        CHIP_ERROR err = listenUdp->JoinMulticastGroup(interfaceId, BroadcastIpAddresses::Get(addressType));
-+        err = listenUdp->JoinMulticastGroup(interfaceId, BroadcastIpAddresses::Get(addressType));
++        // An interface may be gone by the time it is bound; skip it.
++        err = listenUdp->Bind(addressType, chip::Inet::IPAddress::Any, port, interfaceId);
++        if (err != CHIP_NO_ERROR)
++        {
++            ChipLogError(DeviceLayer, "MDNS failed to bind to %s for address type %s: %" CHIP_ERROR_FORMAT,
++                         InterfaceName(interfaceId).Get(), AddressTypeStr(addressType), err.Format());
++            continue;
++        }
  
++        err = listenUdp->Listen(OnUdpPacketReceived, nullptr /*OnReceiveError*/, this);
          if (err != CHIP_NO_ERROR)
          {
 -            char interfaceName[chip::Inet::InterfaceId::kMaxIfNameLength];
 -            TEMPORARY_RETURN_IGNORED interfaceId.GetInterfaceName(interfaceName, sizeof(interfaceName));
--
-             // Log only as non-fatal error. Failure to join will mean we reply to unicast queries only.
++            ChipLogError(DeviceLayer, "MDNS failed to listen on %s for address type %s: %" CHIP_ERROR_FORMAT,
++                         InterfaceName(interfaceId).Get(), AddressTypeStr(addressType), err.Format());
++            continue;
++        }
+ 
+-            // Log only as non-fatal error. Failure to join will mean we reply to unicast queries only.
++        err = listenUdp->JoinMulticastGroup(interfaceId, BroadcastIpAddresses::Get(addressType));
++        if (err != CHIP_NO_ERROR)
++        {
              ChipLogError(DeviceLayer, "MDNS failed to join multicast group on %s for address type %s: %" CHIP_ERROR_FORMAT,
-                          interfaceName, AddressTypeStr(addressType), err.Format());
-@@ -236,27 +261,49 @@ CHIP_ERROR ServerBase::Listen(chip::Inet::EndPointManager<chip::Inet::UDPEndPoin
+-                         interfaceName, AddressTypeStr(addressType), err.Format());
+-
+-            listenUdp.Release();
++                         InterfaceName(interfaceId).Get(), AddressTypeStr(addressType), err.Format());
++            continue;
+         }
+ 
+ #if CHIP_MINMDNS_USE_EPHEMERAL_UNICAST_PORT
+@@ -236,27 +248,52 @@ CHIP_ERROR ServerBase::Listen(chip::Inet
          //   - has a *DRAWBACK* of unicast queries being considered LEGACY by mdns since they do
          //     not originate from 5353 and the answers will include a query section.
          chip::Inet::UDPEndPointHandle unicastQueryUdp;
@@ -127,45 +186,73 @@ index f59f84926c..858c2d5af0 100644
 +        }
 +        if (err != CHIP_NO_ERROR)
 +        {
-+            // The unicast query port is an optimisation on top of the multicast endpoint, so
-+            // giving up here would throw away an endpoint that already works. Answer legacy
-+            // unicast queries from port 5353 instead.
++            // Queries on this interface are sent from port 5353 instead.
 +            ChipLogError(DeviceLayer, "MDNS failed to open a unicast query port on %s for address type %s: %" CHIP_ERROR_FORMAT,
-+                         interfaceName, AddressTypeStr(addressType), err.Format());
++                         InterfaceName(interfaceId).Get(), AddressTypeStr(addressType), err.Format());
 +            unicastQueryUdp.Release();
 +        }
  #endif
  
++        // If allocation fails, the rref will not be consumed, so that the endpoint will also be freed correctly.
  #if CHIP_MINMDNS_USE_EPHEMERAL_UNICAST_PORT
 -        if (listenUdp || unicastQueryUdp)
-+        bool interfaceIsListening = listenUdp || unicastQueryUdp;
-+        if (interfaceIsListening)
-         {
+-        {
 -            // If allocation fails, the rref will not be consumed, so that the endpoint will also be freed correctly
 -            mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp), std::move(unicastQueryUdp));
-+            // If allocation fails, the rref will not be consumed, so that the endpoint will also be freed correctly.
-+            // An interface whose endpoint could not be registered is not listening.
-+            interfaceIsListening =
-+                mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp), std::move(unicastQueryUdp)) != nullptr;
-         }
+-        }
++        auto * endpointInfo = mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp), std::move(unicastQueryUdp));
  #else
 -        if (listenUdp)
-+        bool interfaceIsListening = static_cast<bool>(listenUdp);
-+        if (interfaceIsListening)
++        auto * endpointInfo = mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp));
++#endif
++        if (endpointInfo == nullptr)
          {
 -            // If allocation fails, the rref will not be consumed, so that the endpoint will also be freed correctly
 -            mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp));
-+            // If allocation fails, the rref will not be consumed, so that the endpoint will also be freed correctly.
-+            // An interface whose endpoint could not be registered is not listening.
-+            interfaceIsListening = mEndpoints.CreateObject(interfaceId, addressType, std::move(listenUdp)) != nullptr;
++            ChipLogError(DeviceLayer, "MDNS endpoint table full at %s for address type %s", InterfaceName(interfaceId).Get(),
++                         AddressTypeStr(addressType));
++            break;
          }
- #endif
+-#endif
++    }
++
++    // If at least one IPv6 interface is used by the mDNS server, notify the application that DNS-SD is ready.
++    if (!mIsInitialized)
++    {
++        bool listeningOnIPv6 = false;
++        mEndpoints.ForEachActiveObject([&](auto * info) {
++            if (info->mListenUdp && info->mAddressType == chip::Inet::IPAddressType::kIPv6)
++            {
++                listeningOnIPv6 = true;
++                return chip::Loop::Break;
++            }
++            return chip::Loop::Continue;
++        });
  
-         // If at least one IPv6 interface is used by the mDNS server, notify the application that DNS-SD is ready.
+-        // If at least one IPv6 interface is used by the mDNS server, notify the application that DNS-SD is ready.
 -        if (!mIsInitialized && addressType == chip::Inet::IPAddressType::kIPv6)
-+        // Only once an interface actually has an endpoint: now that a failure here is survivable, reaching this
-+        // point is no longer proof that one was created.
-+        if (interfaceIsListening && !mIsInitialized && addressType == chip::Inet::IPAddressType::kIPv6)
++        if (listeningOnIPv6)
          {
  #if !CHIP_DEVICE_LAYER_NONE
              chip::DeviceLayer::ChipDeviceEvent event{};
+@@ -267,7 +304,7 @@ CHIP_ERROR ServerBase::Listen(chip::Inet
+         }
+     }
+ 
+-    return autoShutdown.ReturnSuccess();
++    return CHIP_NO_ERROR;
+ }
+ 
+ CHIP_ERROR ServerBase::DirectSend(chip::System::PacketBufferHandle && data, const chip::Inet::IPAddress & addr, uint16_t port,
+--- a/src/lib/dnssd/minimal_mdns/Server.h
++++ b/src/lib/dnssd/minimal_mdns/Server.h
+@@ -124,7 +124,8 @@ public:
+     /// Listen on the given interfaces/address types.
+     ///
+     /// Since mDNS uses link-local addresses, one generally wants to listen on all
+-    /// non-loopback interfaces.
++    /// non-loopback interfaces. An interface that cannot be listened on is skipped;
++    /// IsListening() tells whether any could be.
+     CHIP_ERROR Listen(chip::Inet::EndPointManager<chip::Inet::UDPEndPoint> * udpEndPointManager, ListenIterator * it,
+                       uint16_t port);
+ 

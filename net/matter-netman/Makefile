@@ -25,9 +25,9 @@ PKG_SOURCE_SUBMODULES:=\
   third_party/nlio/repo
 
 # Hash can be regenerated with make package/matter-netman/check FIXUP=1
-PKG_SOURCE_DATE:=2026-08-21
-PKG_SOURCE_VERSION:=b791201722360efc16b5a4fe152123f67f2acc2b
-PKG_MIRROR_HASH:=0b1235d884b13a3e8b0bd4e20920785dd31e9b9a6d71e1206167dfc869dc05d0
+PKG_SOURCE_DATE:=2026-09-08
+PKG_SOURCE_VERSION:=c18068ff2e73e53658b2242d5f2b9f606b652aef
+PKG_MIRROR_HASH:=fc2d38acc794b4af6deb495590f1183392957337c4c23fcd2a095a379c38c5ef
 
 # Use local source dir for development
 # USE_SOURCE_DIR:=$(HOME)/workspace/connectedhomeip

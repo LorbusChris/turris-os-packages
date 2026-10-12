@@ -71,11 +71,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  create mode 100644 src/platform/Linux/DnssdInterfaceMonitor.cpp
  create mode 100644 src/platform/Linux/DnssdInterfaceMonitor.h
 
-diff --git a/src/platform/BUILD.gn b/src/platform/BUILD.gn
-index f52effb8e6..612e4a0c24 100644
 --- a/src/platform/BUILD.gn
 +++ b/src/platform/BUILD.gn
-@@ -157,6 +157,12 @@ if (chip_device_platform != "none" && chip_device_platform != "external") {
+@@ -157,6 +157,12 @@ if (chip_device_platform != "none" && ch
        "CHIP_DEVICE_CONFIG_THREAD_DISCOVERY_INTERVAL_MS=${chip_device_config_thread_discovery_interval_ms}",
      ]
  
@@ -88,8 +86,6 @@ index f52effb8e6..612e4a0c24 100644
      _enable_joint_fabric = chip_device_config_enable_joint_fabric
      if (chip_build_tests &&
          (chip_device_platform == "linux" || chip_device_platform == "darwin")) {
-diff --git a/src/platform/Linux/BUILD.gn b/src/platform/Linux/BUILD.gn
-index 3b941dd36c..c51392ed6b 100644
 --- a/src/platform/Linux/BUILD.gn
 +++ b/src/platform/Linux/BUILD.gn
 @@ -109,6 +109,10 @@ if (chip_mdns == "platform") {
@@ -126,9 +122,6 @@ index 3b941dd36c..c51392ed6b 100644
 +    ]
 +  }
  }
-diff --git a/src/platform/Linux/DnssdInterfaceMonitor.cpp b/src/platform/Linux/DnssdInterfaceMonitor.cpp
-new file mode 100644
-index 0000000000..2e9eae7efb
 --- /dev/null
 +++ b/src/platform/Linux/DnssdInterfaceMonitor.cpp
 @@ -0,0 +1,274 @@
@@ -406,9 +399,6 @@ index 0000000000..2e9eae7efb
 +} // namespace Internal
 +} // namespace DeviceLayer
 +} // namespace chip
-diff --git a/src/platform/Linux/DnssdInterfaceMonitor.h b/src/platform/Linux/DnssdInterfaceMonitor.h
-new file mode 100644
-index 0000000000..713be97906
 --- /dev/null
 +++ b/src/platform/Linux/DnssdInterfaceMonitor.h
 @@ -0,0 +1,78 @@
@@ -490,11 +480,9 @@ index 0000000000..713be97906
 +} // namespace Internal
 +} // namespace DeviceLayer
 +} // namespace chip
-diff --git a/src/platform/Linux/PlatformManagerImpl.cpp b/src/platform/Linux/PlatformManagerImpl.cpp
-index 4fc530a4aa..86dc3d2dec 100644
 --- a/src/platform/Linux/PlatformManagerImpl.cpp
 +++ b/src/platform/Linux/PlatformManagerImpl.cpp
-@@ -254,11 +254,28 @@ CHIP_ERROR PlatformManagerImpl::_InitChipStack()
+@@ -254,11 +254,28 @@ CHIP_ERROR PlatformManagerImpl::_InitChi
      // earlier, because the generic implementation sets a generic one.
      SetDeviceInstanceInfoProvider(&DeviceInstanceInfoProviderMgrImpl());
  
@@ -523,8 +511,6 @@ index 4fc530a4aa..86dc3d2dec 100644
      uint64_t upTime = 0;
  
      if (GetDiagnosticDataProvider().GetUpTime(upTime) == CHIP_NO_ERROR)
-diff --git a/src/platform/Linux/PlatformManagerImpl.h b/src/platform/Linux/PlatformManagerImpl.h
-index d50687bf43..eb89d620ed 100644
 --- a/src/platform/Linux/PlatformManagerImpl.h
 +++ b/src/platform/Linux/PlatformManagerImpl.h
 @@ -30,6 +30,10 @@

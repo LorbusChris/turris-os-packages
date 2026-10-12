@@ -73,8 +73,6 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  create mode 100644 examples/network-manager-app/linux/WiFiCredentialsUbus.cpp
  create mode 100644 examples/network-manager-app/linux/WiFiCredentialsUbus.h
 
-diff --git a/examples/network-manager-app/linux/BUILD.gn b/examples/network-manager-app/linux/BUILD.gn
-index 3374286b14..f26fac2415 100644
 --- a/examples/network-manager-app/linux/BUILD.gn
 +++ b/examples/network-manager-app/linux/BUILD.gn
 @@ -19,7 +19,7 @@ declare_args() {
@@ -86,7 +84,7 @@ index 3374286b14..f26fac2415 100644
    #   "dbus"  NetworkManager and otbr-agent over D-Bus (not implemented yet)
    matter_nim_backend = "fake"
  
-@@ -38,6 +38,10 @@ assert(nim_backend == "fake" || nim_backend == "ubus",
+@@ -38,6 +38,10 @@ assert(nim_backend == "fake" || nim_back
  executable("matter-network-manager-app") {
    sources = [
      "NimBackend.h",
@@ -97,7 +95,7 @@ index 3374286b14..f26fac2415 100644
      "include/CHIPProjectAppConfig.h",
      "main.cpp",
    ]
-@@ -60,12 +64,16 @@ executable("matter-network-manager-app") {
+@@ -60,12 +64,16 @@ executable("matter-network-manager-app")
        "NimBackendUbus.h",
        "ThreadBROpenThreadUbus.cpp",
        "ThreadBROpenThreadUbus.h",
@@ -114,8 +112,6 @@ index 3374286b14..f26fac2415 100644
      ]
      libs += [
        "ubox",
-diff --git a/examples/network-manager-app/linux/MatterUbusService.cpp b/examples/network-manager-app/linux/MatterUbusService.cpp
-index 61a6e1aa73..75cda5cf4f 100644
 --- a/examples/network-manager-app/linux/MatterUbusService.cpp
 +++ b/examples/network-manager-app/linux/MatterUbusService.cpp
 @@ -19,11 +19,18 @@
@@ -137,7 +133,7 @@ index 61a6e1aa73..75cda5cf4f 100644
  extern "C" {
  #include <libubus.h>
  #undef fallthrough
-@@ -83,6 +90,98 @@ void AddOnboarding(ubus::BlobMsgBuf & buf)
+@@ -83,6 +90,98 @@ void AddOnboarding(ubus::BlobMsgBuf & bu
      }
  }
  
@@ -236,7 +232,7 @@ index 61a6e1aa73..75cda5cf4f 100644
  int HandleStatus(ubus_context * ctx, ubus_object * obj, ubus_request_data * req, const char * method, blob_attr * msg)
  {
      ubus::BlobMsgBuf buf;
-@@ -92,6 +191,9 @@ int HandleStatus(ubus_context * ctx, ubus_object * obj, ubus_request_data * req,
+@@ -92,6 +191,9 @@ int HandleStatus(ubus_context * ctx, ubu
      // fabric is on the device (the initial basic window) or while a basic
      // window is open; report it so a UI can decide what to show.
      AddOnboarding(buf);
@@ -246,7 +242,7 @@ index 61a6e1aa73..75cda5cf4f 100644
      ubus_send_reply(ctx, req, buf.head);
      return 0;
  }
-@@ -146,10 +248,63 @@ int HandleCloseWindow(ubus_context * ctx, ubus_object * obj, ubus_request_data *
+@@ -146,10 +248,63 @@ int HandleCloseWindow(ubus_context * ctx
      return 0;
  }
  
@@ -331,8 +327,6 @@ index 61a6e1aa73..75cda5cf4f 100644
 +}
 +
  } // namespace chip
-diff --git a/examples/network-manager-app/linux/MatterUbusService.h b/examples/network-manager-app/linux/MatterUbusService.h
-index 165ff5906d..8523ede5d1 100644
 --- a/examples/network-manager-app/linux/MatterUbusService.h
 +++ b/examples/network-manager-app/linux/MatterUbusService.h
 @@ -21,16 +21,34 @@
@@ -370,8 +364,6 @@ index 165ff5906d..8523ede5d1 100644
  private:
      ubus::UbusManager & mUbusManager;
  };
-diff --git a/examples/network-manager-app/linux/NimBackend.h b/examples/network-manager-app/linux/NimBackend.h
-index e8cb29631f..2afaa04cce 100644
 --- a/examples/network-manager-app/linux/NimBackend.h
 +++ b/examples/network-manager-app/linux/NimBackend.h
 @@ -20,10 +20,13 @@
@@ -459,8 +451,6 @@ index e8cb29631f..2afaa04cce 100644
  
      virtual void Shutdown() = 0;
  };
-diff --git a/examples/network-manager-app/linux/NimBackendFake.cpp b/examples/network-manager-app/linux/NimBackendFake.cpp
-index a048935c63..3f716040fe 100644
 --- a/examples/network-manager-app/linux/NimBackendFake.cpp
 +++ b/examples/network-manager-app/linux/NimBackendFake.cpp
 @@ -47,13 +47,21 @@ public:
@@ -486,8 +476,6 @@ index a048935c63..3f716040fe 100644
  
      void Shutdown() override {}
  
-diff --git a/examples/network-manager-app/linux/NimBackendUbus.cpp b/examples/network-manager-app/linux/NimBackendUbus.cpp
-index 72efde7eb1..ceb36e8310 100644
 --- a/examples/network-manager-app/linux/NimBackendUbus.cpp
 +++ b/examples/network-manager-app/linux/NimBackendUbus.cpp
 @@ -18,12 +18,34 @@
@@ -573,7 +561,7 @@ index 72efde7eb1..ceb36e8310 100644
  }
  
  app::Clusters::ThreadBorderRouterManagement::Delegate & UbusNimBackend::BorderRouterDelegate()
-@@ -47,14 +106,36 @@ app::Clusters::ThreadBorderRouterManagement::Delegate & UbusNimBackend::BorderRo
+@@ -47,14 +106,36 @@ app::Clusters::ThreadBorderRouterManagem
      return *mBorderRouterDelegate;
  }
  
@@ -613,8 +601,6 @@ index 72efde7eb1..ceb36e8310 100644
      // Publish the "matter" ubus object once the server is up; its handlers
      // read commissioning state owned by the server.
      return mService.Init();
-diff --git a/examples/network-manager-app/linux/NimBackendUbus.h b/examples/network-manager-app/linux/NimBackendUbus.h
-index 0424ad34bb..a300873f69 100644
 --- a/examples/network-manager-app/linux/NimBackendUbus.h
 +++ b/examples/network-manager-app/linux/NimBackendUbus.h
 @@ -21,29 +21,48 @@
@@ -669,9 +655,6 @@ index 0424ad34bb..a300873f69 100644
  };
  
  } // namespace chip
-diff --git a/examples/network-manager-app/linux/NimDiagnostics.cpp b/examples/network-manager-app/linux/NimDiagnostics.cpp
-new file mode 100644
-index 0000000000..17ab810589
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimDiagnostics.cpp
 @@ -0,0 +1,209 @@
@@ -884,9 +867,6 @@ index 0000000000..17ab810589
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimDiagnostics.h b/examples/network-manager-app/linux/NimDiagnostics.h
-new file mode 100644
-index 0000000000..9d73c15679
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimDiagnostics.h
 @@ -0,0 +1,71 @@
@@ -961,9 +941,6 @@ index 0000000000..9d73c15679
 +};
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimInstanceInfo.cpp b/examples/network-manager-app/linux/NimInstanceInfo.cpp
-new file mode 100644
-index 0000000000..b93c46a386
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimInstanceInfo.cpp
 @@ -0,0 +1,180 @@
@@ -1147,9 +1124,6 @@ index 0000000000..b93c46a386
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/NimInstanceInfo.h b/examples/network-manager-app/linux/NimInstanceInfo.h
-new file mode 100644
-index 0000000000..d4c907cd76
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimInstanceInfo.h
 @@ -0,0 +1,66 @@
@@ -1219,11 +1193,9 @@ index 0000000000..d4c907cd76
 +};
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-index 24b22e9836..1a32965303 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-@@ -318,6 +318,10 @@ void OpenThreadUbusBorderRouterDelegate::OnDataReceived(blob_attr * msg, bool no
+@@ -318,6 +318,10 @@ void OpenThreadUbusBorderRouterDelegate:
              {
                  mAttributeChangeCallback->ReportAttributeChanged(ActiveDatasetTimestamp::Id);
              }
@@ -1234,8 +1206,6 @@ index 24b22e9836..1a32965303 100644
          }
      }
  
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
-index ce53dcc53a..c0e5ec498e 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 @@ -27,10 +27,25 @@ namespace chip {
@@ -1273,9 +1243,6 @@ index ce53dcc53a..c0e5ec498e 100644
  
      ubus::UbusManager & mUbusManager;
      ubus::UbusWatch mOtbr{ "otbr", this };
-diff --git a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
-new file mode 100644
-index 0000000000..08e93ebde0
 --- /dev/null
 +++ b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
 @@ -0,0 +1,347 @@
@@ -1626,9 +1593,6 @@ index 0000000000..08e93ebde0
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h
-new file mode 100644
-index 0000000000..ddf463d7e6
 --- /dev/null
 +++ b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h
 @@ -0,0 +1,62 @@
@@ -1694,11 +1658,9 @@ index 0000000000..ddf463d7e6
 +};
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/UboxUtils.cpp b/examples/network-manager-app/linux/UboxUtils.cpp
-index f71ec2ccd6..95476fda4d 100644
 --- a/examples/network-manager-app/linux/UboxUtils.cpp
 +++ b/examples/network-manager-app/linux/UboxUtils.cpp
-@@ -53,7 +53,8 @@ bool BlobMsgBuf::AddFormat(const char * name, const char * format, ...)
+@@ -53,7 +53,8 @@ bool BlobMsgBuf::AddFormat(const char *
      va_start(args, format);
      int status = blobmsg_vprintf(this, name, format, args);
      va_end(args);
@@ -1708,8 +1670,6 @@ index f71ec2ccd6..95476fda4d 100644
  }
  
  } // namespace ubus
-diff --git a/examples/network-manager-app/linux/UboxUtils.h b/examples/network-manager-app/linux/UboxUtils.h
-index 53c998b21f..87450c0d9a 100644
 --- a/examples/network-manager-app/linux/UboxUtils.h
 +++ b/examples/network-manager-app/linux/UboxUtils.h
 @@ -17,6 +17,7 @@
@@ -1736,9 +1696,6 @@ index 53c998b21f..87450c0d9a 100644
      };
  
      std::unique_ptr<void, Deleter> mCookie;
-diff --git a/examples/network-manager-app/linux/WiFiCredentialsUbus.cpp b/examples/network-manager-app/linux/WiFiCredentialsUbus.cpp
-new file mode 100644
-index 0000000000..878cd461df
 --- /dev/null
 +++ b/examples/network-manager-app/linux/WiFiCredentialsUbus.cpp
 @@ -0,0 +1,251 @@
@@ -1993,9 +1950,6 @@ index 0000000000..878cd461df
 +}
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/WiFiCredentialsUbus.h b/examples/network-manager-app/linux/WiFiCredentialsUbus.h
-new file mode 100644
-index 0000000000..026aaf5c76
 --- /dev/null
 +++ b/examples/network-manager-app/linux/WiFiCredentialsUbus.h
 @@ -0,0 +1,70 @@
@@ -2069,8 +2023,6 @@ index 0000000000..026aaf5c76
 +};
 +
 +} // namespace chip
-diff --git a/examples/network-manager-app/linux/main.cpp b/examples/network-manager-app/linux/main.cpp
-index cf831a7a46..7ba5bfbacd 100644
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
 @@ -29,8 +29,12 @@
@@ -2186,7 +2138,7 @@ index cf831a7a46..7ba5bfbacd 100644
  std::optional<DefaultThreadNetworkDirectoryServer> gThreadNetworkDirectoryServer;
  
  void emberAfThreadNetworkDirectoryClusterInitCallback(EndpointId endpoint)
-@@ -88,10 +185,72 @@ void emberAfNetworkIdentityManagementClusterInitCallback(EndpointId endpoint)
+@@ -88,10 +185,72 @@ void emberAfNetworkIdentityManagementClu
  
  static void ApplicationEarlyInit()
  {
@@ -2306,8 +2258,6 @@ index cf831a7a46..7ba5bfbacd 100644
      ApplicationEarlyInit();
      ChipLinuxAppMainLoop();
      return 0;
-diff --git a/examples/network-manager-app/network-manager-common/network-manager-app.matter b/examples/network-manager-app/network-manager-common/network-manager-app.matter
-index f3c67b75e6..e8f4419707 100644
 --- a/examples/network-manager-app/network-manager-common/network-manager-app.matter
 +++ b/examples/network-manager-app/network-manager-common/network-manager-app.matter
 @@ -1212,6 +1212,47 @@ cluster ThreadNetworkDiagnostics = 53 {
@@ -2358,7 +2308,7 @@ index f3c67b75e6..e8f4419707 100644
  /** This cluster is used to trigger a Node to allow a new Administrator to commission it. */
  cluster AdministratorCommissioning = 60 {
    revision 1;
-@@ -1803,6 +1844,22 @@ endpoint 0 {
+@@ -1826,6 +1867,22 @@ endpoint 0 {
      handle command TimeSnapshot;
    }
  
@@ -2381,15 +2331,12 @@ index f3c67b75e6..e8f4419707 100644
    server cluster AdministratorCommissioning {
      callback attribute windowStatus;
      callback attribute adminFabricIndex;
-diff --git a/examples/network-manager-app/network-manager-common/network-manager-app.zap b/examples/network-manager-app/network-manager-common/network-manager-app.zap
-index 54b516b22a..63083f7ef6 100644
 --- a/examples/network-manager-app/network-manager-common/network-manager-app.zap
 +++ b/examples/network-manager-app/network-manager-common/network-manager-app.zap
-@@ -1582,6 +1582,202 @@
-             }
+@@ -1583,6 +1583,202 @@
            ]
          },
-+        {
+         {
 +          "name": "Ethernet Network Diagnostics",
 +          "code": 55,
 +          "mfgCode": null,
@@ -2585,9 +2532,10 @@ index 54b516b22a..63083f7ef6 100644
 +            }
 +          ]
 +        },
-         {
++        {
            "name": "Administrator Commissioning",
            "code": 60,
+           "mfgCode": null,
 @@ -3792,4 +3988,4 @@
        "parentEndpointIdentifier": null
      }

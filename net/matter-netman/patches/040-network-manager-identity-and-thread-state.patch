@@ -46,8 +46,6 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  examples/network-manager-app/linux/main.cpp   | 17 ++++-
  5 files changed, 112 insertions(+), 10 deletions(-)
 
-diff --git a/examples/network-manager-app/linux/NimInstanceInfo.cpp b/examples/network-manager-app/linux/NimInstanceInfo.cpp
-index b93c46a386..cb6933707b 100644
 --- a/examples/network-manager-app/linux/NimInstanceInfo.cpp
 +++ b/examples/network-manager-app/linux/NimInstanceInfo.cpp
 @@ -75,6 +75,13 @@ void NimInstanceInfoProvider::Init()
@@ -76,7 +74,7 @@ index b93c46a386..cb6933707b 100644
  {
      if (!value.empty())
      {
-@@ -139,7 +145,7 @@ CHIP_ERROR NimInstanceInfoProvider::GetVendorId(uint16_t & vendorId)
+@@ -139,7 +145,7 @@ CHIP_ERROR NimInstanceInfoProvider::GetV
  
  CHIP_ERROR NimInstanceInfoProvider::GetProductName(char * buf, size_t bufSize)
  {
@@ -85,8 +83,6 @@ index b93c46a386..cb6933707b 100644
  }
  
  CHIP_ERROR NimInstanceInfoProvider::GetProductId(uint16_t & productId)
-diff --git a/examples/network-manager-app/linux/NimInstanceInfo.h b/examples/network-manager-app/linux/NimInstanceInfo.h
-index d4c907cd76..dcdd06f9e8 100644
 --- a/examples/network-manager-app/linux/NimInstanceInfo.h
 +++ b/examples/network-manager-app/linux/NimInstanceInfo.h
 @@ -40,6 +40,9 @@ public:
@@ -107,8 +103,6 @@ index d4c907cd76..dcdd06f9e8 100644
      std::string mProductUrl;
      std::string mHardware;
  };
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-index 1a32965303..ac993e4d04 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 @@ -27,6 +27,8 @@
@@ -120,7 +114,7 @@ index 1a32965303..ac993e4d04 100644
  
  using namespace chip::ubus;
  using namespace chip::app::Clusters::ThreadBorderRouterManagement::Attributes;
-@@ -59,16 +61,70 @@ CHIP_ERROR OpenThreadUbusBorderRouterDelegate::Init(AttributeChangeCallback * at
+@@ -59,16 +61,70 @@ CHIP_ERROR OpenThreadUbusBorderRouterDel
          {
              self->mRevertPending = false;
          }
@@ -191,7 +185,7 @@ index 1a32965303..ac993e4d04 100644
      CopyCharSpanToMutableCharSpanWithTruncation("OpenThread BorderRouter"_span, borderRouterName);
  }
  
-@@ -79,12 +135,15 @@ CHIP_ERROR OpenThreadUbusBorderRouterDelegate::GetBorderAgentId(MutableByteSpan
+@@ -79,12 +135,15 @@ CHIP_ERROR OpenThreadUbusBorderRouterDel
  
  uint16_t OpenThreadUbusBorderRouterDelegate::GetThreadVersion()
  {
@@ -209,7 +203,7 @@ index 1a32965303..ac993e4d04 100644
  }
  
  CHIP_ERROR OpenThreadUbusBorderRouterDelegate::GetDataset(Thread::OperationalDataset & dataset, DatasetType type)
-@@ -297,7 +356,16 @@ void OpenThreadUbusBorderRouterDelegate::OnDataReceived(blob_attr * msg, bool no
+@@ -297,7 +356,16 @@ void OpenThreadUbusBorderRouterDelegate:
      BlobMsgField<ByteSpan, CHIP_CTST("ActiveDataset")> activeDataset;
      BlobMsgField<ByteSpan, CHIP_CTST("PendingDataset")> pendingDataset;
      BlobMsgField<bool, CHIP_CTST("Attached")> attached;
@@ -227,8 +221,6 @@ index 1a32965303..ac993e4d04 100644
  
      if (!mBorderAgentIDValid && borderAgentID.has_value() && borderAgentID->size() == sizeof(mBorderAgentID))
      {
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
-index c0e5ec498e..5983c0990c 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 @@ -69,6 +69,12 @@ private:
@@ -258,11 +250,9 @@ index c0e5ec498e..5983c0990c 100644
      Thread::OperationalDataset mActiveDataset;
      Thread::OperationalDataset mPendingDataset;
      ActivateDatasetCallback * mActivateDatasetCallback = nullptr;
-diff --git a/examples/network-manager-app/linux/main.cpp b/examples/network-manager-app/linux/main.cpp
-index 7ba5bfbacd..9d12370b7b 100644
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -55,7 +55,8 @@ constexpr int kOptionPrimaryIface = 0x1002;
+@@ -55,7 +55,8 @@ constexpr int kOptionPrimaryIface = 0x10
  constexpr int kOptionVendorName   = 0x1003;
  constexpr int kOptionDiagIface    = 0x1004;
  constexpr int kOptionNoEthDiag    = 0x1005;
@@ -272,7 +262,7 @@ index 7ba5bfbacd..9d12370b7b 100644
  
  bool HandleAppOption(const char * program, ArgParser::OptionSet * options, int identifier, const char * name, const char * value)
  {
-@@ -70,6 +71,9 @@ bool HandleAppOption(const char * program, ArgParser::OptionSet * options, int i
+@@ -70,6 +71,9 @@ bool HandleAppOption(const char * progra
      case kOptionVendorName:
          NimInstanceInfoProvider::Instance().SetVendorName(value);
          return true;
@@ -282,7 +272,7 @@ index 7ba5bfbacd..9d12370b7b 100644
      case kOptionDiagIface:
          NimDiagnosticsProvider::Instance().SetDiagnosticsInterface(value);
          return true;
-@@ -85,6 +89,7 @@ const ArgParser::OptionDef sCommonOptionDefs[] = {
+@@ -85,6 +89,7 @@ const ArgParser::OptionDef sCommonOption
      { "no-thread", ArgParser::kNoArgument, kOptionNoThread },
      { "primary-interface", ArgParser::kArgumentRequired, kOptionPrimaryIface },
      { "vendor-name", ArgParser::kArgumentRequired, kOptionVendorName },
@@ -290,7 +280,7 @@ index 7ba5bfbacd..9d12370b7b 100644
      { "diagnostics-interface", ArgParser::kArgumentRequired, kOptionDiagIface },
      { "no-ethernet-diagnostics", ArgParser::kNoArgument, kOptionNoEthDiag },
      {},
-@@ -98,6 +103,9 @@ const char sCommonOptionHelp[] = "  --no-thread\n"
+@@ -98,6 +103,9 @@ const char sCommonOptionHelp[] = "  --no
                                   "  --vendor-name <name>\n"
                                   "       Manufacturer reported in Basic Information, overriding the\n"
                                   "       one the firmware states in /etc/os-release.\n"
