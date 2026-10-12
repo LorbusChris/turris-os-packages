@@ -35,11 +35,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  examples/network-manager-app/linux/main.cpp   | 122 ++++++++++++++++--
  3 files changed, 140 insertions(+), 16 deletions(-)
 
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-index ac993e4d04..ae27069cb0 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-@@ -82,6 +82,7 @@ void OpenThreadUbusBorderRouterDelegate::OnOtbrLost()
+@@ -82,6 +82,7 @@ void OpenThreadUbusBorderRouterDelegate:
      // one reading nothing.
      mBorderAgentIDValid = false;
      mInterfaceEnabled   = false;
@@ -47,7 +45,7 @@ index ac993e4d04..ae27069cb0 100644
      mActiveDataset.Clear();
      mPendingDataset.Clear();
  
-@@ -376,17 +377,30 @@ void OpenThreadUbusBorderRouterDelegate::OnDataReceived(blob_attr * msg, bool no
+@@ -376,17 +377,30 @@ void OpenThreadUbusBorderRouterDelegate:
  
      if (activeDataset.has_value())
      {
@@ -81,8 +79,6 @@ index ac993e4d04..ae27069cb0 100644
              {
                  mDatasetObserver(mDatasetObserverContext, mActiveDataset);
              }
-diff --git a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
-index 5983c0990c..758468ab7c 100644
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 @@ -33,14 +33,16 @@ public:
@@ -117,8 +113,6 @@ index 5983c0990c..758468ab7c 100644
      Thread::OperationalDataset mActiveDataset;
      Thread::OperationalDataset mPendingDataset;
      ActivateDatasetCallback * mActivateDatasetCallback = nullptr;
-diff --git a/examples/network-manager-app/linux/main.cpp b/examples/network-manager-app/linux/main.cpp
-index 0c7cbf76de..9e7aa38ba7 100644
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
 @@ -208,20 +208,121 @@ static void ApplicationEarlyInit()

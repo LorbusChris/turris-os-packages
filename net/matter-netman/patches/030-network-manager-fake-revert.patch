@@ -16,11 +16,9 @@ Assisted-by: LLM
  .../network-manager-app/linux/ThreadBRFake.h  | 41 +++++++++++++++++--
  1 file changed, 37 insertions(+), 4 deletions(-)
 
-diff --git a/examples/network-manager-app/linux/ThreadBRFake.h b/examples/network-manager-app/linux/ThreadBRFake.h
-index 86a92c7c54..453c78ebeb 100644
 --- a/examples/network-manager-app/linux/ThreadBRFake.h
 +++ b/examples/network-manager-app/linux/ThreadBRFake.h
-@@ -87,12 +87,44 @@ class FakeBorderRouterDelegate final : public app::Clusters::ThreadBorderRouterM
+@@ -87,12 +87,44 @@ class FakeBorderRouterDelegate final : p
  
          mActivateDatasetCallback = callback;
          mActivateDatasetSequence = sequenceNum;

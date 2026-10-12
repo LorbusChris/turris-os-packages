@@ -28,11 +28,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  .../linux/ThreadDiagnosticsUbus.h             |   4 +
  2 files changed, 153 insertions(+), 40 deletions(-)
 
-diff --git a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
-index 08e93ebde0..afaf15697f 100644
 --- a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
-@@ -84,12 +84,25 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::Init()
+@@ -84,12 +84,25 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
                      }),
                      self, kInvokeTimeout);
      });
@@ -60,7 +58,7 @@ index 08e93ebde0..afaf15697f 100644
  void OtbrThreadNetworkDiagnosticsProvider::OnDataReceived(blob_attr * msg)
  {
      BlobMsgField<const char *, CHIP_CTST("DeviceRole")> deviceRole;
-@@ -141,14 +154,18 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::ReadAttribute(AttributeId attri
+@@ -141,14 +154,18 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
          return EncodeNeighborTable(encoder);
  
      case Attributes::RouteTable::Id:
@@ -81,7 +79,7 @@ index 08e93ebde0..afaf15697f 100644
      case Attributes::ExtAddress::Id:
          return encoder.EncodeNull();
  
-@@ -194,6 +211,35 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::EncodeFromDataset(AttributeId a
+@@ -194,6 +211,35 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
          VerifyOrReturnValue(mActiveDataset.GetActiveTimestamp(timestamp) == CHIP_NO_ERROR, encoder.EncodeNull());
          return encoder.Encode(timestamp);
      }
@@ -117,7 +115,7 @@ index 08e93ebde0..afaf15697f 100644
      case Attributes::OperationalDatasetComponents::Id: {
          Structs::OperationalDatasetComponents::Type components;
          uint64_t u64;
-@@ -245,8 +291,8 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::EncodeLeaderData(AttributeId at
+@@ -245,8 +291,8 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
                      blob_attr * values[1];
                      static constexpr blobmsg_policy policy[] = { { .name = "leaderdata", .type = BLOBMSG_TYPE_TABLE } };
                      VerifyOrReturn(!blobmsg_parse_attr(policy, 1, values, msg) && values[0] != nullptr);
@@ -128,7 +126,7 @@ index 08e93ebde0..afaf15697f 100644
                  }),
                  &data, kInvokeTimeout);
      VerifyOrReturnValue(data.valid, encoder.EncodeNull());
-@@ -276,29 +322,28 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::EncodeRloc16(app::AttributeValu
+@@ -276,29 +322,28 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
      } rloc;
  
      VerifyOrReturnValue(mOtbr.Resolved(), encoder.EncodeNull());
@@ -170,7 +168,7 @@ index 08e93ebde0..afaf15697f 100644
                      VerifyOrReturn(!blobmsg_parse_attr(policy, 1, values, msg) && values[0] != nullptr);
  
                      blob_attr * cur;
-@@ -307,32 +352,96 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsProvider::EncodeNeighborTable(app::Attrib
+@@ -307,32 +352,96 @@ CHIP_ERROR OtbrThreadNetworkDiagnosticsP
                      {
                          if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
                              continue;
@@ -288,8 +286,6 @@ index 08e93ebde0..afaf15697f 100644
                  &neighbors, kInvokeTimeout);
  
      return encoder.EncodeList([&neighbors](const auto & listEncoder) -> CHIP_ERROR {
-diff --git a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h
-index ddf463d7e6..3ce0951160 100644
 --- a/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h
 +++ b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.h
 @@ -45,11 +45,15 @@ public:
