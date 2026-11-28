@@ -1,4 +1,4 @@
-From a8844c9e2533b510ac4735dbbda802aa70a5dee3 Mon Sep 17 00:00:00 2001
+From d5b1d1cc5c646d5496c94523deb8c52335a32fa4 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sun, 23 Aug 2026 10:25:11 +0200
 Subject: [PATCH] [network-manager] put the OS integration behind a backend
@@ -13,10 +13,10 @@ the two mixed under MATTER_ENABLE_UBUS, so a second operating system
 would have meant a third copy of the shared logic.
 
 Separate them. NimBackend is the seam: the Thread Border Router
-Management delegate, the Wi-Fi credential source, the OS-facing control
+Management driver, the Wi-Fi credential source, the OS-facing control
 surface, and the backend's place in startup and shutdown. main.cpp
 keeps only what is common and talks to GetNimBackend(). The OpenWrt
-backend wraps the ubus manager, the otbr delegate and the "matter"
+backend wraps the ubus manager, the otbr driver and the "matter"
 object; the fake one the in-memory delegate and the demo credentials
 the standalone build always had.
 
@@ -31,13 +31,13 @@ Behaviour is unchanged for both existing builds.
 Assisted-by: LLM
 ---
  examples/network-manager-app/linux/BUILD.gn   | 28 ++++++-
- .../network-manager-app/linux/NimBackend.h    | 76 +++++++++++++++++++
- .../linux/NimBackendFake.cpp                  | 73 ++++++++++++++++++
- .../linux/NimBackendUbus.cpp                  | 68 +++++++++++++++++
+ .../network-manager-app/linux/NimBackend.h    | 75 +++++++++++++++++++
+ .../linux/NimBackendFake.cpp                  | 64 ++++++++++++++++
+ .../linux/NimBackendUbus.cpp                  | 61 +++++++++++++++
  .../linux/NimBackendUbus.h                    | 49 ++++++++++++
  .../linux/include/CHIPProjectAppConfig.h      |  4 -
- examples/network-manager-app/linux/main.cpp   | 54 ++++++-------
- 7 files changed, 314 insertions(+), 38 deletions(-)
+ examples/network-manager-app/linux/main.cpp   | 59 +++++++--------
+ 7 files changed, 299 insertions(+), 41 deletions(-)
  create mode 100644 examples/network-manager-app/linux/NimBackend.h
  create mode 100644 examples/network-manager-app/linux/NimBackendFake.cpp
  create mode 100644 examples/network-manager-app/linux/NimBackendUbus.cpp
@@ -104,7 +104,7 @@ Assisted-by: LLM
    output_dir = root_out_dir
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackend.h
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,75 @@
 +/*
 + *
 + *    Copyright (c) 2026 Project CHIP Authors
@@ -125,8 +125,8 @@ Assisted-by: LLM
 +
 +#pragma once
 +
-+#include <app/clusters/thread-border-router-management-server/thread-br-delegate.h>
 +#include <lib/core/CHIPError.h>
++#include <platform/ThreadBorderRouterDriver.h>
 +
 +namespace chip {
 +
@@ -160,10 +160,9 @@ Assisted-by: LLM
 +    // initialisation belong here.
 +    virtual CHIP_ERROR EarlyInit() = 0;
 +
-+    // The delegate behind Thread Border Router Management. Owned by the
-+    // backend; constructed on first use, which the cluster init callback
-+    // makes.
-+    virtual app::Clusters::ThreadBorderRouterManagement::Delegate & BorderRouterDelegate() = 0;
++    // The border router behind Thread Border Router Management. Owned by the
++    // backend.
++    virtual DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() = 0;
 +
 +    // Feeds the cluster with the access point credentials this node shares,
 +    // now and whenever they change. Returns CHIP_ERROR_NOT_IMPLEMENTED if this
@@ -183,7 +182,7 @@ Assisted-by: LLM
 +} // namespace chip
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackendFake.cpp
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,64 @@
 +/*
 + *
 + *    Copyright (c) 2026 Project CHIP Authors
@@ -209,8 +208,6 @@ Assisted-by: LLM
 +#include <lib/support/CodeUtils.h>
 +#include <lib/support/Span.h>
 +
-+#include <optional>
-+
 +namespace chip {
 +
 +namespace {
@@ -224,14 +221,7 @@ Assisted-by: LLM
 +
 +    CHIP_ERROR EarlyInit() override { return CHIP_NO_ERROR; }
 +
-+    app::Clusters::ThreadBorderRouterManagement::Delegate & BorderRouterDelegate() override
-+    {
-+        if (!mDelegate.has_value())
-+        {
-+            mDelegate.emplace();
-+        }
-+        return *mDelegate;
-+    }
++    DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() override { return mDelegate.AsDriver(); }
 +
 +    CHIP_ERROR StartWiFiCredentialSharing(app::Clusters::WiFiNetworkManagementCluster & cluster) override
 +    {
@@ -244,7 +234,7 @@ Assisted-by: LLM
 +    void Shutdown() override {}
 +
 +private:
-+    std::optional<FakeBorderRouterDelegate> mDelegate;
++    FakeBorderRouterDelegate mDelegate;
 +};
 +
 +FakeNimBackend sBackend;
@@ -259,7 +249,7 @@ Assisted-by: LLM
 +} // namespace chip
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimBackendUbus.cpp
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,61 @@
 +/*
 + *
 + *    Copyright (c) 2026 Project CHIP Authors
@@ -297,16 +287,9 @@ Assisted-by: LLM
 +
 +CHIP_ERROR UbusNimBackend::EarlyInit()
 +{
-+    return mUbusManager.Init();
-+}
-+
-+app::Clusters::ThreadBorderRouterManagement::Delegate & UbusNimBackend::BorderRouterDelegate()
-+{
-+    if (!mBorderRouterDelegate.has_value())
-+    {
-+        mBorderRouterDelegate.emplace(mUbusManager);
-+    }
-+    return *mBorderRouterDelegate;
++    ReturnErrorOnFailure(mUbusManager.Init());
++    mBorderRouterDriver.Init();
++    return CHIP_NO_ERROR;
 +}
 +
 +CHIP_ERROR UbusNimBackend::StartWiFiCredentialSharing(app::Clusters::WiFiNetworkManagementCluster & cluster)
@@ -368,7 +351,7 @@ Assisted-by: LLM
 +    const char * Name() const override { return "OpenWrt (ubus)"; }
 +
 +    CHIP_ERROR EarlyInit() override;
-+    app::Clusters::ThreadBorderRouterManagement::Delegate & BorderRouterDelegate() override;
++    DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() override { return mBorderRouterDriver; }
 +    CHIP_ERROR StartWiFiCredentialSharing(app::Clusters::WiFiNetworkManagementCluster & cluster) override;
 +    CHIP_ERROR Start() override;
 +    void Shutdown() override;
@@ -376,7 +359,7 @@ Assisted-by: LLM
 +private:
 +    ubus::UbusManager mUbusManager{};
 +    MatterUbusService mService{ mUbusManager };
-+    std::optional<OpenThreadUbusBorderRouterDelegate> mBorderRouterDelegate;
++    OpenThreadUbusBorderRouterDriver mBorderRouterDriver{ mUbusManager };
 +};
 +
 +} // namespace chip
@@ -394,9 +377,9 @@ Assisted-by: LLM
  #include <CHIPProjectConfig.h>
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -28,13 +28,7 @@
- #include <lib/support/CodeUtils.h>
+@@ -31,13 +31,7 @@
  #include <lib/support/Span.h>
+ #include <lib/support/logging/CHIPLogging.h>
  
 -#if MATTER_ENABLE_UBUS
 -#include "MatterUbusService.h"
@@ -409,12 +392,13 @@ Assisted-by: LLM
  
  #include <optional>
  
-@@ -42,12 +36,11 @@ using namespace chip;
+@@ -45,13 +39,11 @@ using namespace chip;
  using namespace chip::app;
  using namespace chip::app::Clusters;
  
 -#if MATTER_ENABLE_UBUS
 -ubus::UbusManager gUbusManager{};
+-OpenThreadUbusBorderRouterDriver gThreadBorderRouterDriver{ gUbusManager };
 -MatterUbusService gMatterUbusService{ gUbusManager };
 -#endif
 +// Everything in this file is the same for every operating system the
@@ -425,7 +409,7 @@ Assisted-by: LLM
  void emberAfThreadNetworkDirectoryClusterInitCallback(EndpointId endpoint)
  {
      VerifyOrDie(!gThreadNetworkDirectoryServer);
-@@ -55,6 +48,7 @@ void emberAfThreadNetworkDirectoryCluste
+@@ -59,6 +51,7 @@ void emberAfThreadNetworkDirectoryCluste
  }
  
  std::optional<WiFiNetworkManagementServer> gWiFiNetworkManagementServer;
@@ -433,7 +417,7 @@ Assisted-by: LLM
  void emberAfWiFiNetworkManagementClusterInitCallback(EndpointId endpoint)
  {
      VerifyOrDie(!gWiFiNetworkManagementServer);
-@@ -62,16 +56,12 @@ void emberAfWiFiNetworkManagementCluster
+@@ -66,16 +59,13 @@ void emberAfWiFiNetworkManagementCluster
  }
  
  std::optional<ThreadBorderRouterManagement::ServerInstance> gThreadBorderRouterManagementServer;
@@ -442,22 +426,25 @@ Assisted-by: LLM
  {
      VerifyOrDie(!gThreadBorderRouterManagementServer);
 -#if MATTER_ENABLE_UBUS
--    static OpenThreadUbusBorderRouterDelegate delegate{ gUbusManager };
+-    gThreadBorderRouterManagementServer.emplace(endpoint, gThreadBorderRouterDriver, Server::GetInstance().GetFailSafeContext());
 -#else
 -    static FakeBorderRouterDelegate delegate{};
+-    gThreadBorderRouterManagementServer.emplace(endpoint, &delegate, Server::GetInstance().GetFailSafeContext());
 -#endif
-     TEMPORARY_RETURN_IGNORED gThreadBorderRouterManagementServer
--        .emplace(endpoint, &delegate, Server::GetInstance().GetFailSafeContext())
-+        .emplace(endpoint, &GetNimBackend().BorderRouterDelegate(), Server::GetInstance().GetFailSafeContext())
-         .Init();
+-    TEMPORARY_RETURN_IGNORED gThreadBorderRouterManagementServer->Init();
++    TEMPORARY_RETURN_IGNORED gThreadBorderRouterManagementServer
++        .emplace(endpoint, GetNimBackend().BorderRouterDriver(), Server::GetInstance().GetFailSafeContext())
++        .Init();
  }
  
-@@ -98,27 +88,31 @@ void emberAfNetworkIdentityManagementClu
+ // AuthenticatorDriver for standalone testing. There is no real PDC authenticator, so the driver
+@@ -152,28 +142,31 @@ bool HandleNetworkIdentityManagementTest
  
  static void ApplicationEarlyInit()
  {
 -#if MATTER_ENABLE_UBUS
 -    SuccessOrDie(gUbusManager.Init());
+-    gThreadBorderRouterDriver.Init();
 -#endif
 +    ChipLogProgress(AppServer, "Network manager backend: %s", GetNimBackend().Name());
 +    SuccessOrDie(GetNimBackend().EarlyInit());
