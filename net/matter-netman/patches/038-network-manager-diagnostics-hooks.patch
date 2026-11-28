@@ -1,4 +1,4 @@
-From 0c9e3d8c019f1c3ebbc25c900882849989175bfe Mon Sep 17 00:00:00 2001
+From cf854cca3d5dff990bd828079ca6ddede4164f50 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Thu, 30 Jul 2026 07:29:29 +0200
 Subject: [PATCH] [app][platform] add hooks for out-of-process network
@@ -24,8 +24,6 @@ uses all three in the following commits.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit 04e1294afbc3696c9ab0fe5984263d15715d6c19)
-(cherry picked from commit 1f0ab9f904eace6f2328e8bd8a2d53899e45d629)
 ---
  .../CodegenIntegration.cpp                        | 15 +++++++++++++--
  .../ThreadNetworkDiagnosticsProvider.h            |  6 ++++++

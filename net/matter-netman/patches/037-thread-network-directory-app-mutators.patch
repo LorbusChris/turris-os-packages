@@ -1,4 +1,4 @@
-From 9df79c493a3fc7572aeda36c260f926beba34976 Mon Sep 17 00:00:00 2001
+From 2c9e0114e68de5c19c45086274104f7a494c4c27 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 1 Aug 2026 10:30:12 +0200
 Subject: [PATCH] [thread-network-directory] let an application record and
@@ -291,7 +291,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
          ExtendedPanId panId;
 --- a/src/app/clusters/thread-network-directory-server/tests/TestThreadNetworkDirectoryCluster.cpp
 +++ b/src/app/clusters/thread-network-directory-server/tests/TestThreadNetworkDirectoryCluster.cpp
-@@ -218,6 +218,125 @@ TEST_F(TestThreadNetworkDirectoryCluster
+@@ -268,6 +268,125 @@ TEST_F(TestThreadNetworkDirectoryCluster
  }
  
  // ---------------------------------------------------------------------------

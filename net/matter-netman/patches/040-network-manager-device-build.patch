@@ -1,4 +1,4 @@
-From fea602f83ab18411190568c6166ddd588eb7a618 Mon Sep 17 00:00:00 2001
+From 70516710a85bfaf06c3c20d20d2299c172d979b1 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 1 Aug 2026 04:00:27 +0200
 Subject: [PATCH] [network-manager] build this example as the device it ships
@@ -18,8 +18,6 @@ Also list the two headers that were missing from the ubus sources.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit e46a05b874b18875a370667580715f9546ab78d1)
-(cherry picked from commit c03eff01d9bf29191c492233dcab1e564d5e42a9)
 ---
  .../linux/include/CHIPProjectAppConfig.h            | 13 +++++++++++++
  1 file changed, 13 insertions(+)

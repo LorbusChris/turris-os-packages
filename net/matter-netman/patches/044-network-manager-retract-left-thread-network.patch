@@ -1,4 +1,4 @@
-From b96d975c0b3f209fa7751f4e3baaf78bbdc10349 Mon Sep 17 00:00:00 2001
+From 725ea63ec3ef3e108fc7a87aee50a606492276ec Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 1 Aug 2026 10:30:13 +0200
 Subject: [PATCH] [network-manager] retract the Thread network the border
@@ -19,103 +19,55 @@ it was ours to remove. Retraction happens before the replacement is recorded,
 since the table has a fixed capacity and adding first would be refused on a
 full one.
 
-The delegate also suppressed the empty active dataset, in both the notification
-and the replay path, so a deprovision never reached the application. It now
-distinguishes "otbr says there is no network" from "otbr has not said anything
-yet", and losing otbr-agent returns the dataset to unknown rather than
-reporting it as gone.
+The driver's observer also suppressed the empty active dataset, both when otbr
+stated it and on replay, so a deprovision never reached the application. It
+now reports what otbr states, the empty dataset included, and nothing before
+otbr has said anything.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit 534068fd6f9a31fb0741aec1c86c1bdd0e9507d3)
-(cherry picked from commit 2a2b2ff1dbee37e58b3435c819a1aaa4c8a5c672)
 ---
- .../linux/ThreadBROpenThreadUbus.cpp          |  20 ++-
- .../linux/ThreadBROpenThreadUbus.h            |  14 +-
+ .../linux/ThreadBROpenThreadUbus.cpp          |   2 +-
+ .../linux/ThreadBROpenThreadUbus.h            |   9 +-
  examples/network-manager-app/linux/main.cpp   | 122 ++++++++++++++++--
- 3 files changed, 140 insertions(+), 16 deletions(-)
+ 3 files changed, 119 insertions(+), 14 deletions(-)
 
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-@@ -82,6 +82,7 @@ void OpenThreadUbusBorderRouterDelegate:
-     // one reading nothing.
-     mBorderAgentIDValid = false;
-     mInterfaceEnabled   = false;
-+    mActiveDatasetKnown = false;
-     mActiveDataset.Clear();
-     mPendingDataset.Clear();
+@@ -365,7 +365,7 @@ void OpenThreadUbusBorderRouterDriver::O
+     const bool pendingTaken = pendingDataset.has_value() && TakeDataset(mPendingDataset, pendingDataset.value());
+     const bool becameKnown  = activeTaken && !std::exchange(mDatasetsKnown, true);
  
-@@ -376,17 +377,30 @@ void OpenThreadUbusBorderRouterDelegate:
- 
-     if (activeDataset.has_value())
+-    if (activeTaken && mDatasetObserver != nullptr && !mActiveDataset.IsEmpty())
++    if (activeTaken && mDatasetObserver != nullptr)
      {
-+        // An empty payload is otbr saying there is no network — after a
-+        // deprovision, or before the first one. That is as much a statement
-+        // about the active dataset as a populated one, and the observer needs
-+        // it: a network this node has left is one it cannot let anyone join.
-         Thread::OperationalDatasetView dataset;
--        if (dataset.Init(activeDataset.value()) == CHIP_NO_ERROR)
-+        const bool empty = activeDataset->empty();
-+        if (empty || dataset.Init(activeDataset.value()) == CHIP_NO_ERROR)
-         {
-             ChipLogProgress(AppServer, "Received OTBR ActiveDataset (size = %lu)",
-                             static_cast<unsigned long>(activeDataset->size()));
--            mActiveDataset = dataset;
-+            if (empty)
-+            {
-+                mActiveDataset.Clear();
-+            }
-+            else
-+            {
-+                mActiveDataset = dataset;
-+            }
-+            mActiveDatasetKnown = true;
-             if (notification)
-             {
-                 mAttributeChangeCallback->ReportAttributeChanged(ActiveDatasetTimestamp::Id);
-             }
--            if (mDatasetObserver != nullptr && !mActiveDataset.IsEmpty())
-+            if (mDatasetObserver != nullptr)
-             {
-                 mDatasetObserver(mDatasetObserverContext, mActiveDataset);
-             }
+         mDatasetObserver(mDatasetObserverContext, mActiveDataset);
+     }
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
-@@ -33,14 +33,16 @@ public:
+@@ -38,14 +38,15 @@ public:
+     // Starts tracking otbr. Requires an initialized UbusManager.
+     void Init();
  
-     CHIP_ERROR Init(AttributeChangeCallback * attributeChangeCallback) override;
- 
--    // Called whenever a (non-empty) active dataset is received from otbr,
--    // both for the initial snapshot and for later changes. A snapshot that
--    // arrived before the observer was set is replayed immediately.
-+    // Called whenever otbr states the active dataset, both for the initial
+-    // Called whenever otbr reports a (non-empty) active dataset, both in the
+-    // initial snapshot and for later changes. A dataset already known is
+-    // replayed immediately.
++    // Called whenever otbr states the active dataset, both in the initial
 +    // snapshot and for later changes, and including the empty dataset that
-+    // means the node is no longer on a network. A snapshot that arrived
-+    // before the observer was set is replayed immediately; nothing is
-+    // reported before otbr has said anything at all.
++    // means the node is no longer on a network. A dataset already stated is
++    // replayed immediately; nothing is reported before otbr has said anything.
      void SetActiveDatasetObserver(ActiveDatasetObserver observer, void * context)
      {
          mDatasetObserver        = observer;
          mDatasetObserverContext = context;
 -        if (observer != nullptr && !mActiveDataset.IsEmpty())
-+        if (observer != nullptr && mActiveDatasetKnown)
++        if (observer != nullptr && mDatasetsKnown)
          {
              observer(context, mActiveDataset);
          }
-@@ -96,6 +98,10 @@ private:
-     // Thread version code as otbr reports it; 0 until it has been asked.
-     uint16_t mThreadVersion = 0;
- 
-+    // Whether otbr has stated the active dataset at all. An empty dataset is
-+    // a statement ("no network"); never having heard one is not.
-+    bool mActiveDatasetKnown = false;
-+
-     Thread::OperationalDataset mActiveDataset;
-     Thread::OperationalDataset mPendingDataset;
-     ActivateDatasetCallback * mActivateDatasetCallback = nullptr;
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -208,20 +208,121 @@ static void ApplicationEarlyInit()
+@@ -262,20 +262,121 @@ static void ApplicationEarlyInit()
      SuccessOrDie(GetNimBackend().EarlyInit());
  }
  
@@ -245,7 +197,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      }
  }
  
-@@ -248,7 +349,9 @@ void ClearThreadNetworkDirectory()
+@@ -302,7 +403,9 @@ void ClearThreadNetworkDirectory()
  
      for (size_t i = 0; i < count; i++)
      {
@@ -256,7 +208,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
          if (err != CHIP_NO_ERROR)
          {
              ChipLogError(AppServer, "Clearing the Thread Network Directory failed: %" CHIP_ERROR_FORMAT, err.Format());
-@@ -258,6 +361,7 @@ void ClearThreadNetworkDirectory()
+@@ -312,6 +415,7 @@ void ClearThreadNetworkDirectory()
      {
          ChipLogProgress(AppServer, "Cleared %u Thread network(s) from the directory", static_cast<unsigned>(count));
      }

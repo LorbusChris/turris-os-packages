@@ -1,4 +1,4 @@
-From 15fcc35af54dfad76ad6e551a22eca017cc75d3f Mon Sep 17 00:00:00 2001
+From 62e21e0713e4d19d6e67338b32029cf1232d50e8 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Tue, 28 Jul 2026 04:11:25 +0200
 Subject: [PATCH] [network-manager] publish a matter ubus object
@@ -25,10 +25,10 @@ Assisted-by: LLM
  examples/network-manager-app/linux/BUILD.gn   |   2 +
  .../linux/MatterUbusService.cpp               | 171 ++++++++++++++++++
  .../linux/MatterUbusService.h                 |  38 ++++
- .../network-manager-app/linux/UbusManager.cpp |  47 +++++
+ .../network-manager-app/linux/UbusManager.cpp |  32 ++++
  .../network-manager-app/linux/UbusManager.h   |   7 +-
  examples/network-manager-app/linux/main.cpp   |   7 +
- 6 files changed, 271 insertions(+), 1 deletion(-)
+ 6 files changed, 256 insertions(+), 1 deletion(-)
  create mode 100644 examples/network-manager-app/linux/MatterUbusService.cpp
  create mode 100644 examples/network-manager-app/linux/MatterUbusService.h
 
@@ -260,29 +260,7 @@ Assisted-by: LLM
 +} // namespace chip
 --- a/examples/network-manager-app/linux/UbusManager.cpp
 +++ b/examples/network-manager-app/linux/UbusManager.cpp
-@@ -87,6 +87,21 @@ void UbusManager::Shutdown()
- void UbusManager::HandleConnectionLost()
- {
-     ChipLogProgress(DeviceLayer, "Ubus connection lost, reconnection will be attempted periodically");
-+
-+    // Requests still in flight will never be answered on this connection, and
-+    // ubus_shutdown() leaves them registered without completing them. Fail
-+    // them so their owners see the outcome and can release what they hold.
-+    // Abort first, so the completion cannot re-enter a half-torn list.
-+    while (!list_empty(&Context().requests))
-+    {
-+        ubus_request * req = list_first_entry(&Context().requests, ubus_request, list);
-+        ubus_abort_request(&Context(), req);
-+        if (req->complete_cb != nullptr)
-+        {
-+            req->complete_cb(req, UBUS_STATUS_CONNECTION_FAILED);
-+        }
-+    }
-+
-     ubus_shutdown(&Context());
- 
-     ResetEventHandler();
-@@ -138,9 +153,41 @@ bool UbusManager::Connect()
+@@ -153,9 +153,41 @@ bool UbusManager::Connect()
      VerifyOrReturnValue(CheckAndLog(ubus_connect_ctx(&Context(), mUbusSocketPath), "ubus_connect_ctx"), false);
      Context().connection_lost = [](ubus_context * ctx) { static_cast<UbusManager *>(ctx)->HandleConnectionLost(); };
      ubus_add_uloop(&Context());
@@ -345,23 +323,23 @@ Assisted-by: LLM
  
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -29,6 +29,7 @@
- #include <lib/support/Span.h>
+@@ -32,6 +32,7 @@
+ #include <lib/support/logging/CHIPLogging.h>
  
  #if MATTER_ENABLE_UBUS
 +#include "MatterUbusService.h"
  #include "ThreadBROpenThreadUbus.h"
  #include "UbusManager.h"
  #else
-@@ -43,6 +44,7 @@ using namespace chip::app::Clusters;
- 
+@@ -47,6 +48,7 @@ using namespace chip::app::Clusters;
  #if MATTER_ENABLE_UBUS
  ubus::UbusManager gUbusManager{};
+ OpenThreadUbusBorderRouterDriver gThreadBorderRouterDriver{ gUbusManager };
 +MatterUbusService gMatterUbusService{ gUbusManager };
  #endif
  
  std::optional<DefaultThreadNetworkDirectoryServer> gThreadNetworkDirectoryServer;
-@@ -105,6 +107,11 @@ void ApplicationInit()
+@@ -160,6 +162,11 @@ void ApplicationInit()
  {
      TEMPORARY_RETURN_IGNORED gWiFiNetworkManagementServer->SetNetworkCredentials(ByteSpan::fromCharSpan("MatterAP"_span),
                                                                                   ByteSpan::fromCharSpan("Setec Astronomy"_span));

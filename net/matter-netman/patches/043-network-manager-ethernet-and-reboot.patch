@@ -1,4 +1,4 @@
-From 30df1bd80b14870050fb18e40d998462ffd78bca Mon Sep 17 00:00:00 2001
+From 6a1498d6e0d772ea9c0f1523382a92e4966b9237 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 1 Aug 2026 04:01:10 +0200
 Subject: [PATCH] [network-manager] report Ethernet counters and reboots
@@ -23,13 +23,11 @@ tell us about the last boot.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit 4235475c8a991baf8dc996c010ed39c0143ce40e)
-(cherry picked from commit 535ff67e1fc3f3eb47252718b4795bd186815d2c)
 ---
- .../linux/NimDiagnostics.cpp                  | 177 +++++++++++++++---
+ .../linux/NimDiagnostics.cpp                  | 176 +++++++++++++++---
  .../linux/NimDiagnostics.h                    |  40 ++++
  examples/network-manager-app/linux/main.cpp   |   1 +
- 3 files changed, 190 insertions(+), 28 deletions(-)
+ 3 files changed, 190 insertions(+), 27 deletions(-)
 
 --- a/examples/network-manager-app/linux/NimDiagnostics.cpp
 +++ b/examples/network-manager-app/linux/NimDiagnostics.cpp
@@ -162,11 +160,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  CHIP_ERROR NimDiagnosticsProvider::GetNetworkInterfaces(NetworkInterface ** netifpp)
  {
      NetworkInterface * all = nullptr;
-@@ -76,10 +183,9 @@ CHIP_ERROR NimDiagnosticsProvider::GetNe
-     return CHIP_NO_ERROR;
- }
+@@ -78,7 +185,7 @@ CHIP_ERROR NimDiagnosticsProvider::GetNe
  
--
  CHIP_ERROR NimDiagnosticsProvider::ReadSysfs(const char * file, long long & value) const
  {
 -    VerifyOrReturnError(mEthernetDiagnostics, CHIP_ERROR_READ_FAILED);
@@ -174,7 +169,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      char path[128];
      snprintf(path, sizeof(path), "/sys/class/net/%s/%s", DiagnosticsInterface(), file);
      FILE * fp = fopen(path, "r");
-@@ -123,7 +229,7 @@ CHIP_ERROR NimDiagnosticsProvider::GetEt
+@@ -122,7 +229,7 @@ CHIP_ERROR NimDiagnosticsProvider::GetEt
  
  CHIP_ERROR NimDiagnosticsProvider::GetEthFullDuplex(bool & fullDuplex)
  {
@@ -183,7 +178,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      char path[128];
      snprintf(path, sizeof(path), "/sys/class/net/%s/duplex", DiagnosticsInterface());
      FILE * fp = fopen(path, "r");
-@@ -156,53 +262,68 @@ CHIP_ERROR NimDiagnosticsProvider::GetEt
+@@ -155,53 +262,68 @@ CHIP_ERROR NimDiagnosticsProvider::GetEt
      return CHIP_NO_ERROR;
  }
  
@@ -350,7 +345,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  } // namespace chip
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -200,6 +200,7 @@ static void ApplicationEarlyInit()
+@@ -254,6 +254,7 @@ static void ApplicationEarlyInit()
      if (gPrimaryInterface != nullptr)
      {
          NimDiagnosticsProvider::Instance().SetPrimaryInterface(gPrimaryInterface);
