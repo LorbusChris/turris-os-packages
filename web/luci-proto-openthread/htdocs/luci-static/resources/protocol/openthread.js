@@ -26,7 +26,6 @@ network.registerErrorCode('MISSING_BACKBONE_NETWORK', _('Backbone network is not
 network.registerErrorCode('MISSING_BACKBONE_IFNAME',  _('Unable to determine the backbone network device'));
 network.registerErrorCode('MISSING_DEVICE',           _('Thread network device is not configured'));
 network.registerErrorCode('MISSING_RADIO_URL',        _('Radio URL is not configured'));
-network.registerErrorCode('MISSING_SVC_MDNSD',        _('The mdnsd service is not running'));
 network.registerErrorCode('MISSING_UBUS_OBJ',         _('Unable to reach the otbr ubus object'));
 
 return network.registerProtocol('openthread', {

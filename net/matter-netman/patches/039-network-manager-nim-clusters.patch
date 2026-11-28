@@ -1,21 +1,26 @@
-From bf8bcceafcbc3430edcad250483dad90ba04a7f3 Mon Sep 17 00:00:00 2001
+From b6e9fb262b2ebf355a195afc15388c11b01c483f Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Thu, 30 Jul 2026 07:29:29 +0200
-Subject: [PATCH] [network-manager] serve the full NIM cluster set from OpenWrt
+Subject: [PATCH 1/6] [network-manager] serve the full NIM cluster set from
+ OpenWrt
 
 The NIM device type carries three data-bearing clusters beside Thread
 Border Router Management, and on OpenWrt all of them can be served with
 real data instead of stubs:
 
-Wi-Fi Network Management previously served hardcoded demo credentials.
-A new provider reads the router's access point configuration from netifd
+Wi-Fi Network Management previously served hardcoded demo credentials. A
+new provider reads the router's access point configuration from netifd
 (network.wireless status) and pushes it into the cluster: the first
 AP-mode interface attached to a configurable network (default lan, so
 guest APs are excluded), overridable with --wifi-iface. An empty network
 name with no override disables sharing entirely; open and enterprise
 encryptions clear the credentials. procd's wireless reload trigger pokes
 the new reload_wifi method on the matter ubus object, so configuration
-changes propagate; the demo credentials remain for non-ubus builds.
+changes propagate; the provider also re-reads once netifd reports a
+radio up or down, or procd announces netifd.wireless.done on newer
+OpenWrt, since the trigger runs alongside netifd's own reload.
+Credentials the cluster rejects clear the shared ones; the demo
+credentials remain for non-ubus builds.
 
 Thread Network Diagnostics reported an unprovisioned device: the direct
 provider needs an in-process Thread stack, and this application's Thread
@@ -27,43 +32,49 @@ replaceable for such out-of-process designs.
 
 The Thread Network Directory started empty until a controller populated
 it. The border router now records its own network: a storage accessor on
-the directory server plus an active-dataset observer on the TBRM
-delegate keep the entry current across dataset changes; networks are
+the directory server plus an active-dataset observer on the otbr
+driver keep the entry current across dataset changes; networks are
 deliberately never removed, since the directory lists known networks
 rather than the current one.
 
 Ethernet Network Diagnostics joins the root endpoint: the router's
 uplink is what the whole node runs over, and the Linux platform already
-provides the counters and PHY data.
+provides the counters and PHY data. TimeSinceReset counts minutes, as
+the specification has it; the platform providers count seconds.
+
+UbusWatch callbacks default to none, which watches without a lost or
+notification callback rely on, and a lookup that returns no object, as
+ubusd answers for one the ACL grants no method of, no longer resolves
+the watch with an uninitialized id.
 
 Assisted-by: LLM
 Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
-(cherry picked from commit c4eb48708e8161e4b090973b6065e31be5969ab1)
-(cherry picked from commit 4aa0176aa4eb2211e72a75e1f2b056b30b7aa4b0)
 ---
  examples/network-manager-app/linux/BUILD.gn   |  10 +-
- .../linux/MatterUbusService.cpp               | 171 +++++++++
+ .../linux/MatterUbusService.cpp               | 170 +++++++++
  .../linux/MatterUbusService.h                 |  18 +
  .../network-manager-app/linux/NimBackend.h    |  46 ++-
  .../linux/NimBackendFake.cpp                  |  10 +-
- .../linux/NimBackendUbus.cpp                  |  89 ++++-
+ .../linux/NimBackendUbus.cpp                  |  85 ++++-
  .../linux/NimBackendUbus.h                    |  25 +-
  .../linux/NimDiagnostics.cpp                  | 209 +++++++++++
  .../linux/NimDiagnostics.h                    |  71 ++++
- .../linux/NimInstanceInfo.cpp                 | 180 +++++++++
+ .../linux/NimInstanceInfo.cpp                 | 179 +++++++++
  .../linux/NimInstanceInfo.h                   |  66 ++++
- .../linux/ThreadBROpenThreadUbus.cpp          |   4 +
+ .../linux/ThreadBROpenThreadUbus.cpp          |   5 +
  .../linux/ThreadBROpenThreadUbus.h            |  17 +
  .../linux/ThreadDiagnosticsUbus.cpp           | 347 ++++++++++++++++++
  .../linux/ThreadDiagnosticsUbus.h             |  62 ++++
  .../network-manager-app/linux/UboxUtils.cpp   |   3 +-
  .../network-manager-app/linux/UboxUtils.h     |  10 +-
- .../linux/WiFiCredentialsUbus.cpp             | 251 +++++++++++++
+ .../network-manager-app/linux/UbusManager.cpp |   7 +-
+ .../network-manager-app/linux/UbusManager.h   |   6 +-
+ .../linux/WiFiCredentialsUbus.cpp             | 284 ++++++++++++++
  .../linux/WiFiCredentialsUbus.h               |  70 ++++
  examples/network-manager-app/linux/main.cpp   | 192 +++++++++-
  .../network-manager-app.matter                |  57 +++
  .../network-manager-app.zap                   | 198 +++++++++-
- 22 files changed, 2083 insertions(+), 23 deletions(-)
+ 24 files changed, 2120 insertions(+), 27 deletions(-)
  create mode 100644 examples/network-manager-app/linux/NimDiagnostics.cpp
  create mode 100644 examples/network-manager-app/linux/NimDiagnostics.h
  create mode 100644 examples/network-manager-app/linux/NimInstanceInfo.cpp
@@ -137,8 +148,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      }
  }
  
-+app::Clusters::WiFiNetworkManagementCluster * sWifiCluster  = nullptr;
-+app::ThreadNetworkDirectoryStorage * sDirectory             = nullptr;
++app::Clusters::WiFiNetworkManagementCluster * sWifiCluster = nullptr;
++app::ThreadNetworkDirectoryStorage * sDirectory            = nullptr;
 +
 +// The clusters this node actually implements, per endpoint, read from the
 +// data model rather than listed here, so the report cannot drift from what
@@ -242,7 +253,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      ubus_send_reply(ctx, req, buf.head);
      return 0;
  }
-@@ -146,10 +248,63 @@ int HandleCloseWindow(ubus_context * ctx
+@@ -146,10 +248,62 @@ int HandleCloseWindow(ubus_context * ctx
      return 0;
  }
  
@@ -281,8 +292,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    VerifyOrReturnValue(tb[REMOVE_FABRIC_INDEX] != nullptr, UBUS_STATUS_INVALID_ARGUMENT);
 +
 +    uint32_t index = blobmsg_get_u32(tb[REMOVE_FABRIC_INDEX]);
-+    VerifyOrReturnValue(index <= UINT8_MAX && IsValidFabricIndex(static_cast<FabricIndex>(index)),
-+                        UBUS_STATUS_INVALID_ARGUMENT);
++    VerifyOrReturnValue(index <= UINT8_MAX && IsValidFabricIndex(static_cast<FabricIndex>(index)), UBUS_STATUS_INVALID_ARGUMENT);
 +
 +    CHIP_ERROR err = Server::GetInstance().GetFabricTable().Delete(static_cast<FabricIndex>(index));
 +    if (err != CHIP_NO_ERROR)
@@ -306,7 +316,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  };
  
  ubus_object_type sObjectType = UBUS_OBJECT_TYPE("matter", sMethods);
-@@ -168,4 +323,20 @@ CHIP_ERROR MatterUbusService::Init()
+@@ -168,4 +322,20 @@ CHIP_ERROR MatterUbusService::Init()
      return mUbusManager.Host(sObject);
  }
  
@@ -366,12 +376,13 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  };
 --- a/examples/network-manager-app/linux/NimBackend.h
 +++ b/examples/network-manager-app/linux/NimBackend.h
-@@ -20,10 +20,13 @@
+@@ -19,11 +19,14 @@
+ #pragma once
  
- #include <app/clusters/thread-border-router-management-server/thread-br-delegate.h>
  #include <lib/core/CHIPError.h>
 +#include <lib/support/CHIPArgParser.hpp>
 +#include <lib/support/ThreadOperationalDataset.h>
+ #include <platform/ThreadBorderRouterDriver.h>
  
  namespace chip {
  
@@ -427,9 +438,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      // Before the Matter stack initialises, once the command line is parsed.
      // Transport connections and providers the stack consults during its own
      // initialisation belong here.
-@@ -58,14 +79,21 @@ public:
-     // makes.
-     virtual app::Clusters::ThreadBorderRouterManagement::Delegate & BorderRouterDelegate() = 0;
+@@ -57,14 +78,21 @@ public:
+     // backend.
+     virtual DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() = 0;
  
 +    // Reports the border router's active dataset whenever the backend learns
 +    // it, including the empty dataset that means there is none. A backend
@@ -453,9 +464,9 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  };
 --- a/examples/network-manager-app/linux/NimBackendFake.cpp
 +++ b/examples/network-manager-app/linux/NimBackendFake.cpp
-@@ -47,13 +47,21 @@ public:
-         return *mDelegate;
-     }
+@@ -38,13 +38,21 @@ public:
+ 
+     DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() override { return mDelegate.AsDriver(); }
  
 +    // The fake delegate never reports a dataset of its own: there is no
 +    // border router whose network could be recorded in the directory.
@@ -513,7 +524,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  UbusNimBackend sBackend;
  
  } // namespace
-@@ -33,9 +55,46 @@ NimBackend & GetNimBackend()
+@@ -33,21 +55,78 @@ NimBackend & GetNimBackend()
      return sBackend;
  }
  
@@ -548,8 +559,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +
  CHIP_ERROR UbusNimBackend::EarlyInit()
  {
--    return mUbusManager.Init();
-+    ReturnErrorOnFailure(mUbusManager.Init());
+     ReturnErrorOnFailure(mUbusManager.Init());
+     mBorderRouterDriver.Init();
 +
 +    // Must be in place before endpoint initialization constructs the
 +    // Thread Network Diagnostics cluster: without an in-process Thread
@@ -557,18 +568,12 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    mThreadDiagnostics.emplace(mUbusManager);
 +    ReturnErrorOnFailure(mThreadDiagnostics->Init());
 +    app::Clusters::ThreadNetworkDiagnostics::SetDefaultThreadNetworkDiagnosticsProvider(&*mThreadDiagnostics);
-+    return CHIP_NO_ERROR;
- }
- 
- app::Clusters::ThreadBorderRouterManagement::Delegate & UbusNimBackend::BorderRouterDelegate()
-@@ -47,14 +106,36 @@ app::Clusters::ThreadBorderRouterManagem
-     return *mBorderRouterDelegate;
+     return CHIP_NO_ERROR;
  }
  
 +void UbusNimBackend::SetActiveDatasetObserver(ActiveDatasetObserver observer, void * context)
 +{
-+    BorderRouterDelegate();
-+    mBorderRouterDelegate->SetActiveDatasetObserver(observer, context);
++    mBorderRouterDriver.SetActiveDatasetObserver(observer, context);
 +}
 +
  CHIP_ERROR UbusNimBackend::StartWiFiCredentialSharing(app::Clusters::WiFiNetworkManagementCluster & cluster)
@@ -632,7 +637,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    const char * DefaultPrimaryInterface() const override { return "br-lan"; }
 +
      CHIP_ERROR EarlyInit() override;
-     app::Clusters::ThreadBorderRouterManagement::Delegate & BorderRouterDelegate() override;
+     DeviceLayer::ThreadBorderRouterDriver & BorderRouterDriver() override { return mBorderRouterDriver; }
 +    void SetActiveDatasetObserver(ActiveDatasetObserver observer, void * context) override;
      CHIP_ERROR StartWiFiCredentialSharing(app::Clusters::WiFiNetworkManagementCluster & cluster) override;
 -    CHIP_ERROR Start() override;
@@ -643,7 +648,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  private:
      ubus::UbusManager mUbusManager{};
      MatterUbusService mService{ mUbusManager };
-     std::optional<OpenThreadUbusBorderRouterDelegate> mBorderRouterDelegate;
+     OpenThreadUbusBorderRouterDriver mBorderRouterDriver{ mUbusManager };
 +    std::optional<OtbrThreadNetworkDiagnosticsProvider> mThreadDiagnostics;
 +    std::optional<WiFiCredentialsUbusProvider> mWiFiCredentials;
 +
@@ -735,7 +740,6 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    *netifpp = rest;
 +    return CHIP_NO_ERROR;
 +}
-+
 +
 +CHIP_ERROR NimDiagnosticsProvider::ReadSysfs(const char * file, long long & value) const
 +{
@@ -860,9 +864,10 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +{
 +    VerifyOrReturnError(mEthernetDiagnostics, CHIP_ERROR_READ_FAILED);
 +    // The sysfs counters count from boot, so that is when they were reset.
++    // The attribute counts minutes (core specification 11.16.6.9).
 +    struct sysinfo info;
 +    VerifyOrReturnError(sysinfo(&info) == 0, CHIP_ERROR_READ_FAILED);
-+    timeSinceReset = static_cast<uint64_t>(info.uptime);
++    timeSinceReset = static_cast<uint64_t>(info.uptime) / 60;
 +    return CHIP_NO_ERROR;
 +}
 +
@@ -943,7 +948,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +} // namespace chip
 --- /dev/null
 +++ b/examples/network-manager-app/linux/NimInstanceInfo.cpp
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,179 @@
 +/*
 + *    Copyright (c) 2026 Project CHIP Authors
 + *    All rights reserved.
@@ -1049,9 +1054,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    DeviceLayer::SetDeviceInstanceInfoProvider(this);
 +}
 +
-+CHIP_ERROR NimInstanceInfoProvider::CopyOrDelegate(
-+    const std::string & value, char * buf, size_t bufSize,
-+    CHIP_ERROR (DeviceLayer::DeviceInstanceInfoProvider::*fallback)(char *, size_t))
++CHIP_ERROR NimInstanceInfoProvider::CopyOrDelegate(const std::string & value, char * buf, size_t bufSize,
++                                                   CHIP_ERROR (DeviceLayer::DeviceInstanceInfoProvider::*fallback)(char *, size_t))
 +{
 +    if (!value.empty())
 +    {
@@ -1195,32 +1199,34 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +} // namespace chip
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.cpp
-@@ -318,6 +318,10 @@ void OpenThreadUbusBorderRouterDelegate:
-             {
-                 mAttributeChangeCallback->ReportAttributeChanged(ActiveDatasetTimestamp::Id);
-             }
-+            if (mDatasetObserver != nullptr && !mActiveDataset.IsEmpty())
-+            {
-+                mDatasetObserver(mDatasetObserverContext, mActiveDataset);
-+            }
-         }
-     }
+@@ -356,6 +356,11 @@ void OpenThreadUbusBorderRouterDriver::O
+     const bool pendingTaken = pendingDataset.has_value() && TakeDataset(mPendingDataset, pendingDataset.value());
+     const bool becameKnown  = activeTaken && !std::exchange(mDatasetsKnown, true);
  
++    if (activeTaken && mDatasetObserver != nullptr && !mActiveDataset.IsEmpty())
++    {
++        mDatasetObserver(mDatasetObserverContext, mActiveDataset);
++    }
++
+     VerifyOrReturn(mListener != nullptr);
+     if (activeTaken)
+     {
 --- a/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
 +++ b/examples/network-manager-app/linux/ThreadBROpenThreadUbus.h
-@@ -27,10 +27,25 @@ namespace chip {
- class OpenThreadUbusBorderRouterDelegate final : public app::Clusters::ThreadBorderRouterManagement::Delegate
+@@ -31,11 +31,26 @@ namespace chip {
+ class OpenThreadUbusBorderRouterDriver final : public DeviceLayer::ThreadBorderRouterDriver
  {
  public:
 +    using ActiveDatasetObserver = void (*)(void * context, const Thread::OperationalDataset & dataset);
 +
-     OpenThreadUbusBorderRouterDelegate(ubus::UbusManager & ubusManager) : mUbusManager(ubusManager) {}
+     OpenThreadUbusBorderRouterDriver(ubus::UbusManager & ubusManager) : mUbusManager(ubusManager) {}
  
-     CHIP_ERROR Init(AttributeChangeCallback * attributeChangeCallback) override;
+     // Starts tracking otbr. Requires an initialized UbusManager.
+     void Init();
  
-+    // Called whenever a (non-empty) active dataset is received from otbr,
-+    // both for the initial snapshot and for later changes. A snapshot that
-+    // arrived before the observer was set is replayed immediately.
++    // Called whenever otbr reports a (non-empty) active dataset, both in the
++    // initial snapshot and for later changes. A dataset already known is
++    // replayed immediately.
 +    void SetActiveDatasetObserver(ActiveDatasetObserver observer, void * context)
 +    {
 +        mDatasetObserver        = observer;
@@ -1231,18 +1237,18 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +        }
 +    }
 +
-     void GetBorderRouterName(MutableCharSpan & borderRouterName) override;
-     CHIP_ERROR GetBorderAgentId(MutableByteSpan & borderAgentId) override;
-     uint16_t GetThreadVersion() override;
-@@ -59,6 +74,8 @@ private:
-     CHIP_ERROR InvokeWithDataset(const char * method, const Thread::OperationalDataset & dataset);
+     void OnStartup(Listener & listener) override;
+     void OnShutdown(Listener & listener) override;
  
-     AttributeChangeCallback * mAttributeChangeCallback;
+@@ -71,6 +86,8 @@ private:
+     ubus::UbusManager & mUbusManager;
+     ubus::UbusWatch mOtbr{ "otbr", this };
+     Listener * mListener = nullptr;
 +    ActiveDatasetObserver mDatasetObserver = nullptr;
 +    void * mDatasetObserverContext         = nullptr;
  
-     ubus::UbusManager & mUbusManager;
-     ubus::UbusWatch mOtbr{ "otbr", this };
+     bool mBorderAgentIdValid = false;
+     uint8_t mBorderAgentId[kBorderAgentIdLength];
 --- /dev/null
 +++ b/examples/network-manager-app/linux/ThreadDiagnosticsUbus.cpp
 @@ -0,0 +1,347 @@
@@ -1332,8 +1338,10 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +                    }),
 +                    self, kInvokeTimeout);
 +    });
-+    mOtbr.SetNotificationCallback([](UbusWatch & watch, void * appState, ubus_request_data * req, const char * notification,
-+                                     blob_attr * msg) { static_cast<OtbrThreadNetworkDiagnosticsProvider *>(appState)->OnDataReceived(msg); });
++    mOtbr.SetNotificationCallback(
++        [](UbusWatch & watch, void * appState, ubus_request_data * req, const char * notification, blob_attr * msg) {
++            static_cast<OtbrThreadNetworkDiagnosticsProvider *>(appState)->OnDataReceived(msg);
++        });
 +    mUbusManager.Register(mOtbr);
 +    return CHIP_NO_ERROR;
 +}
@@ -1493,8 +1501,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +                    blob_attr * values[1];
 +                    static constexpr blobmsg_policy policy[] = { { .name = "leaderdata", .type = BLOBMSG_TYPE_TABLE } };
 +                    VerifyOrReturn(!blobmsg_parse_attr(policy, 1, values, msg) && values[0] != nullptr);
-+                    out->valid = BlobMsgParse(values[0], out->partitionId, out->weighting, out->dataVersion,
-+                                              out->stableDataVersion, out->leaderRouterId);
++                    out->valid = BlobMsgParse(values[0], out->partitionId, out->weighting, out->dataVersion, out->stableDataVersion,
++                                              out->leaderRouterId);
 +                }),
 +                &data, kInvokeTimeout);
 +    VerifyOrReturnValue(data.valid, encoder.EncodeNull());
@@ -1524,12 +1532,11 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    } rloc;
 +
 +    VerifyOrReturnValue(mOtbr.Resolved(), encoder.EncodeNull());
-+    ubus_invoke(&mUbusManager.Context(), mOtbr.ObjectID(), "rloc16", nullptr,
-+                ([](ubus_request * req, int type, blob_attr * msg) {
-+                    BlobMsgField<const char *, CHIP_CTST("rloc16")> value;
-+                    VerifyOrReturn(BlobMsgParse(msg, value) && value.has_value());
-+                    static_cast<Rloc *>(req->priv)->value = ParseNumber(value.value(), 16);
-+                }),
++    ubus_invoke(&mUbusManager.Context(), mOtbr.ObjectID(), "rloc16", nullptr, ([](ubus_request * req, int type, blob_attr * msg) {
++        BlobMsgField<const char *, CHIP_CTST("rloc16")> value;
++        VerifyOrReturn(BlobMsgParse(msg, value) && value.has_value());
++        static_cast<Rloc *>(req->priv)->value = ParseNumber(value.value(), 16);
++    }),
 +                &rloc, kInvokeTimeout);
 +    VerifyOrReturnValue(rloc.value >= 0, encoder.EncodeNull());
 +    return encoder.Encode(static_cast<uint16_t>(rloc.value));
@@ -1542,45 +1549,44 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    std::vector<Structs::NeighborTableStruct::Type> neighbors;
 +
 +    VerifyOrReturnValue(mOtbr.Resolved(), encoder.EncodeEmptyList());
-+    ubus_invoke(&mUbusManager.Context(), mOtbr.ObjectID(), "neighbor", nullptr,
-+                ([](ubus_request * req, int type, blob_attr * msg) {
-+                    auto & out = *static_cast<std::vector<Structs::NeighborTableStruct::Type> *>(req->priv);
-+                    blob_attr * values[1];
-+                    static constexpr blobmsg_policy policy[] = { { .name = "neighbor_list", .type = BLOBMSG_TYPE_ARRAY } };
-+                    VerifyOrReturn(!blobmsg_parse_attr(policy, 1, values, msg) && values[0] != nullptr);
++    ubus_invoke(&mUbusManager.Context(), mOtbr.ObjectID(), "neighbor", nullptr, ([](ubus_request * req, int type, blob_attr * msg) {
++        auto & out = *static_cast<std::vector<Structs::NeighborTableStruct::Type> *>(req->priv);
++        blob_attr * values[1];
++        static constexpr blobmsg_policy policy[] = { { .name = "neighbor_list", .type = BLOBMSG_TYPE_ARRAY } };
++        VerifyOrReturn(!blobmsg_parse_attr(policy, 1, values, msg) && values[0] != nullptr);
 +
-+                    blob_attr * cur;
-+                    size_t rem;
-+                    blobmsg_for_each_attr(cur, values[0], rem)
-+                    {
-+                        if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
-+                            continue;
-+                        BlobMsgField<const char *, CHIP_CTST("Role")> role;
-+                        BlobMsgField<const char *, CHIP_CTST("Rloc16")> rloc16;
-+                        BlobMsgField<const char *, CHIP_CTST("Age")> age;
-+                        BlobMsgField<const char *, CHIP_CTST("AvgRssi")> avgRssi;
-+                        BlobMsgField<const char *, CHIP_CTST("LastRssi")> lastRssi;
-+                        BlobMsgField<const char *, CHIP_CTST("Mode")> mode;
-+                        BlobMsgField<const char *, CHIP_CTST("ExtAddress")> extAddress;
-+                        BlobMsgField<uint16_t, CHIP_CTST("LinkQualityIn")> lqi;
-+                        if (!BlobMsgParse(cur, role, rloc16, age, avgRssi, lastRssi, mode, extAddress, lqi))
-+                            continue;
++        blob_attr * cur;
++        size_t rem;
++        blobmsg_for_each_attr(cur, values[0], rem)
++        {
++            if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
++                continue;
++            BlobMsgField<const char *, CHIP_CTST("Role")> role;
++            BlobMsgField<const char *, CHIP_CTST("Rloc16")> rloc16;
++            BlobMsgField<const char *, CHIP_CTST("Age")> age;
++            BlobMsgField<const char *, CHIP_CTST("AvgRssi")> avgRssi;
++            BlobMsgField<const char *, CHIP_CTST("LastRssi")> lastRssi;
++            BlobMsgField<const char *, CHIP_CTST("Mode")> mode;
++            BlobMsgField<const char *, CHIP_CTST("ExtAddress")> extAddress;
++            BlobMsgField<uint16_t, CHIP_CTST("LinkQualityIn")> lqi;
++            if (!BlobMsgParse(cur, role, rloc16, age, avgRssi, lastRssi, mode, extAddress, lqi))
++                continue;
 +
-+                        Structs::NeighborTableStruct::Type neighbor;
-+                        neighbor.extAddress       = ParseHex64(extAddress.value_or(nullptr));
-+                        neighbor.age              = static_cast<uint32_t>(ParseNumber(age.value_or(nullptr)));
-+                        neighbor.rloc16           = static_cast<uint16_t>(ParseNumber(rloc16.value_or(nullptr), 16));
-+                        neighbor.lqi              = static_cast<uint8_t>(lqi.value_or(0));
-+                        neighbor.averageRssi.SetNonNull(static_cast<int8_t>(ParseNumber(avgRssi.value_or(nullptr))));
-+                        neighbor.lastRssi.SetNonNull(static_cast<int8_t>(ParseNumber(lastRssi.value_or(nullptr))));
-+                        const char * modeFlags    = mode.value_or("");
-+                        neighbor.rxOnWhenIdle     = (strchr(modeFlags, 'r') != nullptr);
-+                        neighbor.fullThreadDevice = (strchr(modeFlags, 'd') != nullptr);
-+                        neighbor.fullNetworkData  = (strchr(modeFlags, 'n') != nullptr);
-+                        neighbor.isChild          = (role.has_value() && strcmp(role.value(), "C") == 0);
-+                        out.push_back(neighbor);
-+                    }
-+                }),
++            Structs::NeighborTableStruct::Type neighbor;
++            neighbor.extAddress = ParseHex64(extAddress.value_or(nullptr));
++            neighbor.age        = static_cast<uint32_t>(ParseNumber(age.value_or(nullptr)));
++            neighbor.rloc16     = static_cast<uint16_t>(ParseNumber(rloc16.value_or(nullptr), 16));
++            neighbor.lqi        = static_cast<uint8_t>(lqi.value_or(0));
++            neighbor.averageRssi.SetNonNull(static_cast<int8_t>(ParseNumber(avgRssi.value_or(nullptr))));
++            neighbor.lastRssi.SetNonNull(static_cast<int8_t>(ParseNumber(lastRssi.value_or(nullptr))));
++            const char * modeFlags    = mode.value_or("");
++            neighbor.rxOnWhenIdle     = (strchr(modeFlags, 'r') != nullptr);
++            neighbor.fullThreadDevice = (strchr(modeFlags, 'd') != nullptr);
++            neighbor.fullNetworkData  = (strchr(modeFlags, 'n') != nullptr);
++            neighbor.isChild          = (role.has_value() && strcmp(role.value(), "C") == 0);
++            out.push_back(neighbor);
++        }
++    }),
 +                &neighbors, kInvokeTimeout);
 +
 +    return encoder.EncodeList([&neighbors](const auto & listEncoder) -> CHIP_ERROR {
@@ -1696,9 +1702,42 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      };
  
      std::unique_ptr<void, Deleter> mCookie;
+--- a/examples/network-manager-app/linux/UbusManager.cpp
++++ b/examples/network-manager-app/linux/UbusManager.cpp
+@@ -238,10 +238,13 @@ void UbusManager::UnregisterEventHandler
+ 
+ void UbusManager::Lookup(UbusWatch & watch)
+ {
+-    uint32_t id;
+-    int status = ubus_lookup_id(&Context(), watch.mName, &id);
++    uint32_t id = 0;
++    int status  = ubus_lookup_id(&Context(), watch.mName, &id);
+     VerifyOrReturn(status != UBUS_STATUS_NOT_FOUND); // don't log "not found"
+     VerifyOrReturn(CheckAndLog(status, "ubus_lookup_id"));
++    // ubusd answers a lookup of an object the ACL grants no method of
++    // without the object, so the id stays unset.
++    VerifyOrReturn(id != 0, ChipLogError(DeviceLayer, "ubus object %s is not visible to this user", watch.mName));
+     Resolved(watch, id);
+ }
+ 
+--- a/examples/network-manager-app/linux/UbusManager.h
++++ b/examples/network-manager-app/linux/UbusManager.h
+@@ -142,9 +142,9 @@ private:
+ 
+     void * const mAppState;
+     const char * mName;
+-    ResolvedCallback mResolvedCb;
+-    LostCallback mLostCb;
+-    NotificationCallback mNotificationCb;
++    ResolvedCallback mResolvedCb         = nullptr;
++    LostCallback mLostCb                 = nullptr;
++    NotificationCallback mNotificationCb = nullptr;
+ 
+     uint32_t mID = 0;
+ };
 --- /dev/null
 +++ b/examples/network-manager-app/linux/WiFiCredentialsUbus.cpp
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,284 @@
 +/*
 + *    Copyright (c) 2026 Project CHIP Authors
 + *    All rights reserved.
@@ -1782,6 +1821,11 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    [CONFIG_ATTR_DISABLED]   = { .name = "disabled", .type = BLOBMSG_TYPE_BOOL },
 +};
 +
++// procd's "event.trigger" notification: { "type": <event>, ... }
++const blobmsg_policy kEventPolicy[] = {
++    { .name = "type", .type = BLOBMSG_TYPE_STRING },
++};
++
 +bool ArrayContainsString(blob_attr * array, const char * value)
 +{
 +    blob_attr * cur;
@@ -1812,14 +1856,35 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    mNetworkName  = network;
 +    mIfaceSection = section;
 +
-+    mWireless.SetResolvedCallback([](UbusWatch & watch, void * appState) {
-+        static_cast<WiFiCredentialsUbusProvider *>(appState)->Refresh();
-+    });
++    mWireless.SetResolvedCallback(
++        [](UbusWatch & watch, void * appState) { static_cast<WiFiCredentialsUbusProvider *>(appState)->Refresh(); });
 +    mWireless.SetLostCallback([](UbusWatch & watch, void * appState) {
 +        // netifd going away takes the credentials' source of truth with it;
 +        // keep the last known state rather than clearing a working AP.
 +    });
++    // A wireless reconfiguration is through once netifd reports the radios
++    // up or down (OpenWrt 24.10), or once the ucode wireless scripts of later
++    // releases announce it through procd. procd's reload trigger alone runs
++    // alongside netifd's own reload, which may not have applied yet.
++    mWireless.SetNotificationCallback(
++        [](UbusWatch & watch, void * appState, ubus_request_data * req, const char * notification, blob_attr * msg) {
++            if (strcmp(notification, "wireless.update") == 0 || strcmp(notification, "wireless.down") == 0)
++            {
++                static_cast<WiFiCredentialsUbusProvider *>(appState)->Refresh();
++            }
++        });
++    mService.SetNotificationCallback(
++        [](UbusWatch & watch, void * appState, ubus_request_data * req, const char * notification, blob_attr * msg) {
++            VerifyOrReturn(strcmp(notification, "event.trigger") == 0);
++            blob_attr * type = nullptr;
++            VerifyOrReturn(blobmsg_parse_attr(kEventPolicy, 1, &type, msg) == 0 && type != nullptr);
++            if (strcmp(blobmsg_get_string(type), "netifd.wireless.done") == 0)
++            {
++                static_cast<WiFiCredentialsUbusProvider *>(appState)->Refresh();
++            }
++        });
 +    mUbusManager.Register(mWireless);
++    mUbusManager.Register(mService);
 +
 +    return CHIP_NO_ERROR;
 +}
@@ -1892,8 +1957,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +
 +            // Only access points have credentials to share; a sta iface's key
 +            // belongs to somebody else's network.
-+            if (configAttrs[CONFIG_ATTR_MODE] == nullptr ||
-+                strcmp(blobmsg_get_string(configAttrs[CONFIG_ATTR_MODE]), "ap") != 0)
++            if (configAttrs[CONFIG_ATTR_MODE] == nullptr || strcmp(blobmsg_get_string(configAttrs[CONFIG_ATTR_MODE]), "ap") != 0)
 +                continue;
 +            if (configAttrs[CONFIG_ATTR_DISABLED] != nullptr && blobmsg_get_u8(configAttrs[CONFIG_ATTR_DISABLED]))
 +                continue;
@@ -1938,6 +2002,14 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    {
 +        err = mCluster.SetNetworkCredentials(ByteSpan(Uint8::from_const_char(ssid), strlen(ssid)),
 +                                             ByteSpan(Uint8::from_const_char(key), strlen(key)));
++        if (err != CHIP_NO_ERROR)
++        {
++            // Rejected (an SSID over 32 bytes, an SAE password outside what
++            // WPA-Personal allows): the previous network's credentials must
++            // not stay in place.
++            ChipLogError(AppServer, "Wi-Fi credentials not shareable: %" CHIP_ERROR_FORMAT, err.Format());
++            err = mCluster.ClearNetworkCredentials();
++        }
 +    }
 +    else
 +    {
@@ -1990,15 +2062,14 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +//
 +// The cluster owns change detection: SetNetworkCredentials() no-ops on
 +// identical values and bumps PassphraseSurrogate on change, so Refresh()
-+// can be called freely (it is invoked from the "matter" ubus object's
-+// reload_wifi method, triggered by procd on wireless config changes).
++// can be called freely: from the "matter" ubus object's reload_wifi method,
++// triggered by procd on wireless config changes, and once netifd has
++// brought a radio up or down, which is when a reconfiguration is through.
 +class WiFiCredentialsUbusProvider final
 +{
 +public:
-+    WiFiCredentialsUbusProvider(ubus::UbusManager & ubusManager,
-+                                app::Clusters::WiFiNetworkManagementCluster & cluster) :
-+        mUbusManager(ubusManager),
-+        mCluster(cluster)
++    WiFiCredentialsUbusProvider(ubus::UbusManager & ubusManager, app::Clusters::WiFiNetworkManagementCluster & cluster) :
++        mUbusManager(ubusManager), mCluster(cluster)
 +    {}
 +
 +    // network: netifd interface name whose access point is shared (auto mode).
@@ -2017,6 +2088,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +    ubus::UbusManager & mUbusManager;
 +    app::Clusters::WiFiNetworkManagementCluster & mCluster;
 +    ubus::UbusWatch mWireless{ "network.wireless", this };
++    ubus::UbusWatch mService{ "service", this };
 +
 +    const char * mNetworkName  = nullptr;
 +    const char * mIfaceSection = nullptr;
@@ -2025,8 +2097,8 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
 +} // namespace chip
 --- a/examples/network-manager-app/linux/main.cpp
 +++ b/examples/network-manager-app/linux/main.cpp
-@@ -29,8 +29,12 @@
- #include <lib/support/Span.h>
+@@ -32,8 +32,12 @@
+ #include <lib/support/logging/CHIPLogging.h>
  
  #include "NimBackend.h"
 +#include "NimDiagnostics.h"
@@ -2038,7 +2110,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  
  using namespace chip;
  using namespace chip::app;
-@@ -39,6 +43,99 @@ using namespace chip::app::Clusters;
+@@ -42,6 +46,99 @@ using namespace chip::app::Clusters;
  // Everything in this file is the same for every operating system the
  // network manager runs on; what differs lives behind NimBackend.
  
@@ -2138,7 +2210,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  std::optional<DefaultThreadNetworkDirectoryServer> gThreadNetworkDirectoryServer;
  
  void emberAfThreadNetworkDirectoryClusterInitCallback(EndpointId endpoint)
-@@ -88,10 +185,72 @@ void emberAfNetworkIdentityManagementClu
+@@ -142,10 +239,72 @@ bool HandleNetworkIdentityManagementTest
  
  static void ApplicationEarlyInit()
  {
@@ -2211,7 +2283,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  void ApplicationInit()
  {
      // Without credentials the cluster's SSID reads null and
-@@ -107,7 +266,18 @@ void ApplicationInit()
+@@ -161,7 +320,18 @@ void ApplicationInit()
          SuccessOrDie(err);
      }
  
@@ -2231,7 +2303,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  }
  
  void ApplicationShutdown()
-@@ -117,7 +287,25 @@ void ApplicationShutdown()
+@@ -171,7 +341,25 @@ void ApplicationShutdown()
  
  int main(int argc, char * argv[])
  {
@@ -2260,7 +2332,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
      return 0;
 --- a/examples/network-manager-app/network-manager-common/network-manager-app.matter
 +++ b/examples/network-manager-app/network-manager-common/network-manager-app.matter
-@@ -1212,6 +1212,47 @@ cluster ThreadNetworkDiagnostics = 53 {
+@@ -1262,6 +1262,47 @@ cluster ThreadNetworkDiagnostics = 53 {
    command access(invoke: manage) ResetCounts(): DefaultSuccess = 0;
  }
  
@@ -2308,7 +2380,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
  /** This cluster is used to trigger a Node to allow a new Administrator to commission it. */
  cluster AdministratorCommissioning = 60 {
    revision 1;
-@@ -1826,6 +1867,22 @@ endpoint 0 {
+@@ -1876,6 +1917,22 @@ endpoint 0 {
      handle command TimeSnapshot;
    }
  
@@ -2536,7 +2608,7 @@ Signed-off-by: Christian Glombek <c.glombek@cosa.systems>
            "name": "Administrator Commissioning",
            "code": 60,
            "mfgCode": null,
-@@ -3792,4 +3988,4 @@
+@@ -3776,4 +3972,4 @@
        "parentEndpointIdentifier": null
      }
    ]

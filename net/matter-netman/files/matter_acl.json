@@ -10,10 +10,17 @@
 			"methods": [
 				"status"
 			]
+		},
+		"service": {
+			"methods": [
+				"validate"
+			]
 		}
 	},
 	"subscribe": [
-		"otbr"
+		"otbr",
+		"network.wireless",
+		"service"
 	],
 	"listen": [
 		"ubus.object.*"
