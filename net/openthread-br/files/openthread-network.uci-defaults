@@ -1,0 +1,62 @@
+#!/bin/sh
+#
+# SPDX-FileCopyrightText: 2026 Christian Glombek <c.glombek@cosa.systems>
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Builds before 2026.12.0-r2 kept OpenThread's settings in /etc/openthread.
+# They are on tmpfs now, as in openwrt/packages, and the network lives in the
+# interface section instead (see /usr/libexec/openthread-persist). Copy it
+# there from the running agent before the next interface restart starts that
+# agent from empty settings, then drop the old copy of the network key.
+
+. /lib/functions.sh
+
+otctl_value() {
+	local device="$1"
+
+	shift
+	/usr/sbin/ot-ctl -I "$device" "$@" 2>/dev/null | tr -d '\r' | {
+		read -r value
+		read -r status
+		[ "$status" = Done ] && printf '%s\n' "$value"
+	}
+}
+
+migrated=0
+
+migrate() {
+	local section="$1" proto device dataset value
+
+	config_get proto "$section" proto
+	[ "$proto" = openthread ] || return 0
+	config_get device "$section" device
+	[ -n "$device" ] || return 0
+
+	# What the agent runs wins over the section: a dataset option there goes
+	# stale as soon as a migration changes the network behind it.
+	dataset="$(otctl_value "$device" dataset active -x)"
+	[ -n "$dataset" ] || return 0
+	uci set "network.$section.dataset=$dataset"
+	config_get value "$section" extaddr
+	[ -n "$value" ] || {
+		value="$(otctl_value "$device" extaddr)"
+		[ -z "$value" ] || uci set "network.$section.extaddr=$value"
+	}
+	config_get value "$section" ba_id
+	[ -n "$value" ] || {
+		value="$(otctl_value "$device" ba id)"
+		[ -z "$value" ] || uci set "network.$section.ba_id=$value"
+	}
+	migrated=1
+}
+
+[ -d /etc/openthread ] || exit 0
+
+config_load network
+config_foreach migrate interface
+uci commit network
+
+# Only once the network is in the section; otherwise this is the last copy.
+[ "$migrated" -eq 0 ] || rm -rf /etc/openthread
+
+exit 0

@@ -205,7 +205,9 @@ netifd only scans /lib/netifd/proto at startup, so right after installing this
 package the new protocol is not known yet and the interface stays down with
 "NO_DEVICE". Restart the network once (`/etc/init.d/network restart`) or reboot;
 this is ordinary OpenWrt behaviour for packages that add a protocol handler,
-wireguard-tools included.
+wireguard-tools included. The same goes for an update that adds options to the
+handler: until netifd restarts, it does not pass them on, so reboot after
+upgrading.
 
 OpenThread does not store prefix information in non-volatile storage. As a
 result, every time the agent is restarted, a different prefix would be used.
@@ -214,6 +216,39 @@ Router on a device that is not your main router. Therefore, prefixes can be
 configured in /etc/config/network. This way, you can add a static route to the
 Thread prefix(es) in your main router, making it possible to access devices on
 the Thread network from your entire network.
+
+Likewise, `extaddr` (16 hex digits) and `ba_id` (32 hex digits) pin the node's
+extended address and Border Agent ID. OpenThread keeps its own copy in
+/var/lib/thread, on tmpfs, so without them both would change at every boot;
+`ot-ctl extaddr` and `ot-ctl ba id` print the current ones. Each must be unique
+to its router, so leave them out when copying the section to another one.
+
+The same goes for the network itself. While the interface is up,
+openthread-persist (started by the protocol handler, supervised by procd)
+writes it into the section, so a reboot restores it:
+
+- `extaddr` and `ba_id`, if they are not set, from the values the node came
+  up with
+- `dataset`, if it is not set, from the active dataset, and again whenever
+  that dataset changes, e.g. when it was set through ubus or the REST API, or
+  a scheduled migration switched the network. It is removed when the
+  active dataset goes away, e.g. after a factory reset of the node.
+
+It saves at once where otbr-agent announces a changed dataset on ubus
+(`active_dataset_changed`), and otherwise notices the change within 30
+seconds; a change made in that half minute before a reboot is lost. A changed
+`dataset` also makes the next `reload_config` restart the interface, which
+briefly detaches the node; its settings are still in /var/lib/thread then, so
+it reattaches quickly. To manage the dataset by hand instead, set
+`option persist '0'`.
+
+The rest of OpenThread's state, frame counters and children among it, still
+starts afresh at every boot, and after a reboot shorter than about 100 seconds
+neighbouring routers may ignore the node until they time out its old entry.
+
+Builds of this feed before 2026.12.0-r2 kept OpenThread's settings in
+/etc/openthread. Upgrading copies the running network into the section, before
+the agent restarts, and then removes that directory.
 
 ## Create network
 
