@@ -16,7 +16,7 @@ Also remove unused blobmsg_json dependency.
  4 files changed, 145 insertions(+), 160 deletions(-)
 
 diff --git a/src/agent/application.cpp b/src/agent/application.cpp
-index aa294fe0..cba59a2b 100644
+index e5f27a55..b9c922fd 100644
 --- a/src/agent/application.cpp
 +++ b/src/agent/application.cpp
 @@ -123,6 +123,11 @@ void Application::Init(const std::string &aRestListenAddress, int aRestListenPor
