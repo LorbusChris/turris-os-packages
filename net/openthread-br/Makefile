@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openthread-br
 PKG_VERSION:=2026.12.0
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=https://github.com/openthread/ot-br-posix.git
@@ -39,7 +39,12 @@ define Package/openthread-br
 	+libreadline \
 	+libstdcpp \
 	+libubox \
-	+libubus
+	+libubus \
+	+ucode \
+	+ucode-mod-fs \
+	+ucode-mod-ubus \
+	+ucode-mod-uci \
+	+ucode-mod-uloop
 endef
 
 define Package/openthread-br/description
@@ -75,13 +80,16 @@ define Package/openthread-br/install
 		$(1)/etc/hotplug.d/usb \
 		$(1)/etc/uci-defaults \
 		$(1)/lib/netifd/proto \
+		$(1)/usr/libexec \
 		$(1)/usr/sbin \
 		$(1)/usr/share/otbr
 	$(INSTALL_BIN) ./files/openthread-proto.sh $(1)/lib/netifd/proto/openthread.sh
+	$(INSTALL_BIN) ./files/openthread-persist $(1)/usr/libexec/openthread-persist
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/otbr/nftables-backend \
 		$(1)/usr/share/otbr
 	$(INSTALL_BIN) ./files/otbr-rcp $(1)/usr/sbin
 	$(INSTALL_DATA) ./files/otbr-rcp.hotplug $(1)/etc/hotplug.d/usb/50-otbr-rcp
+	$(INSTALL_BIN) ./files/openthread-network.uci-defaults $(1)/etc/uci-defaults/98-openthread-network
 	$(INSTALL_BIN) ./files/openthread.uci-defaults $(1)/etc/uci-defaults/99-openthread-firewall
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/* $(1)/usr/sbin
 endef
