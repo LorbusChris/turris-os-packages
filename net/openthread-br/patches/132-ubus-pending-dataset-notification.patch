@@ -22,10 +22,10 @@ signal that the switch has happened, so it is reported as an empty dataset.
  4 files changed, 58 insertions(+)
 
 diff --git a/src/host/thread_helper.cpp b/src/host/thread_helper.cpp
-index bc52dbeb..7c61ed39 100644
+index c0cb3ce8..1767643b 100644
 --- a/src/host/thread_helper.cpp
 +++ b/src/host/thread_helper.cpp
-@@ -149,6 +149,11 @@ void ThreadHelper::StateChangedCallback(otChangedFlags aFlags)
+@@ -154,6 +154,11 @@ void ThreadHelper::StateChangedCallback(otChangedFlags aFlags)
          ActiveDatasetChangedCallback();
      }
  
@@ -37,7 +37,7 @@ index bc52dbeb..7c61ed39 100644
  exit:
      return;
  }
-@@ -183,6 +188,33 @@ exit:
+@@ -188,6 +193,33 @@ exit:
      }
  }
  
@@ -71,7 +71,7 @@ index bc52dbeb..7c61ed39 100644
  void ThreadHelper::AddDeviceRoleHandler(DeviceRoleHandler aHandler)
  {
      mDeviceRoleHandlers.emplace_back(aHandler);
-@@ -766,6 +798,11 @@ void ThreadHelper::AddActiveDatasetChangeHandler(DatasetChangeHandler aHandler)
+@@ -778,6 +810,11 @@ void ThreadHelper::AddActiveDatasetChangeHandler(DatasetChangeHandler aHandler)
      mActiveDatasetChangeHandlers.push_back(std::move(aHandler));
  }
  
@@ -84,7 +84,7 @@ index bc52dbeb..7c61ed39 100644
  {
      otError error = OT_ERROR_NONE;
 diff --git a/src/host/thread_helper.hpp b/src/host/thread_helper.hpp
-index 3c6c04e4..fbe8fe8d 100644
+index 30efec53..e709bc6b 100644
 --- a/src/host/thread_helper.hpp
 +++ b/src/host/thread_helper.hpp
 @@ -105,6 +105,13 @@ public:
@@ -101,7 +101,7 @@ index 3c6c04e4..fbe8fe8d 100644
      /**
       * This method permits unsecure join on port.
       *
-@@ -273,6 +280,7 @@ private:
+@@ -277,6 +284,7 @@ private:
      uint8_t RandomChannelFromChannelMask(uint32_t aChannelMask);
  
      void    ActiveDatasetChangedCallback(void);
@@ -109,7 +109,7 @@ index 3c6c04e4..fbe8fe8d 100644
      bool    AreDatasetTlvsEqualToLocalDatasetTlvs(const otOperationalDatasetTlvs &aDatasetTlvs) const;
      otError StartThreadStack(void);
  
-@@ -292,6 +300,7 @@ private:
+@@ -296,6 +304,7 @@ private:
  
      std::vector<DeviceRoleHandler>    mDeviceRoleHandlers;
      std::vector<DatasetChangeHandler> mActiveDatasetChangeHandlers;
