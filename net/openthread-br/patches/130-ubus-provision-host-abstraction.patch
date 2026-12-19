@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 57f0dd66d6e1182ef28ac057301ebacbccaffb0e Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Mon, 27 Jul 2026 07:13:48 +0200
 Subject: [PATCH] [ubus] provision through the host abstraction
@@ -32,11 +32,9 @@ Ip6IsEnabled(), which is not implemented under NCP.
  src/openwrt/ubus/otubus.hpp |  9 ++++++
  2 files changed, 61 insertions(+), 4 deletions(-)
 
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index b25261d5..6e269592 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
-@@ -148,6 +148,31 @@ void UbusServer::SendInvokeResponse(ubus_request_data *aRequest, blob_buf *aBuf,
+@@ -148,6 +148,31 @@ void UbusServer::SendInvokeResponse(ubus
      ubus_send_reply(&mContext, aRequest, aBuf->head);
  }
  
@@ -68,7 +66,7 @@ index b25261d5..6e269592 100644
  void UbusServer::HandleActiveScanResultDetail(otActiveScanResult *aResult)
  {
      void *jsonList = nullptr;
-@@ -1173,11 +1198,34 @@ int UbusServer::HandleProvision(ubus_request_data *aRequest, blob_attr *(&aArgs)
+@@ -1173,11 +1198,34 @@ int UbusServer::HandleProvision(ubus_req
      VerifyOrExit((datasetLength = blobmsg_get_hex_string(aArgs[0], dataset.mTlvs, sizeof(dataset.mTlvs))) > 0);
      dataset.mLength = datasetLength;
  
@@ -78,10 +76,7 @@ index b25261d5..6e269592 100644
 +    // GetDeviceRole() is used rather than Ip6IsEnabled() because the latter is
 +    // not implemented under NCP.
 +    VerifyOrExit(mHost.GetDeviceRole() == OT_DEVICE_ROLE_DISABLED, error = OT_ERROR_INVALID_STATE);
- 
--    SuccessOrExit(error = otDatasetSetActiveTlvs(mHost.GetInstance(), &dataset));
--    SuccessOrExit(error = otIp6SetEnabled(mHost.GetInstance(), true));
--    SuccessOrExit(error = otThreadSetEnabled(mHost.GetInstance(), true));
++
 +    {
 +        auto respond = DeferResponse(aRequest);
 +
@@ -102,13 +97,14 @@ index b25261d5..6e269592 100644
 +            }
 +        });
 +    }
-+
+ 
+-    SuccessOrExit(error = otDatasetSetActiveTlvs(mHost.GetInstance(), &dataset));
+-    SuccessOrExit(error = otIp6SetEnabled(mHost.GetInstance(), true));
+-    SuccessOrExit(error = otThreadSetEnabled(mHost.GetInstance(), true));
 +    return 0;
  
  exit:
      SendInvokeResponse(aRequest, &mBuf, error);
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index 02c49116..62476827 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -36,7 +36,9 @@

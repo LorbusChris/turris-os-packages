@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ce95b4a5b50cc75eb1b21719c1fa7953437a522e Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Sat, 1 Aug 2026 04:01:25 +0200
 Subject: [PATCH] [ubus] report the router table and the neighbour frame
@@ -17,11 +17,9 @@ them all along.
  src/openwrt/ubus/otubus.hpp |  1 +
  2 files changed, 47 insertions(+)
 
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index 21ee699c..6a85f676 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
-@@ -363,6 +363,8 @@ int UbusServer::HandleNeighbor(ubus_request_data *aRequest)
+@@ -363,6 +363,8 @@ int UbusServer::HandleNeighbor(ubus_requ
          blobmsg_add_string(&mBuf, "Mode", mode);
          blobmsg_add_hex_string(&mBuf, "ExtAddress", neighborInfo.mExtAddress.m8, sizeof(neighborInfo.mExtAddress.m8));
          blobmsg_add_u16(&mBuf, "LinkQualityIn", neighborInfo.mLinkQualityIn);
@@ -80,7 +78,7 @@ index 21ee699c..6a85f676 100644
  int UbusServer::HandleNetworkData(ubus_request_data *aRequest)
  {
      ubus_send_reply(&mContext, aRequest, mNetworkdataBuf.head);
-@@ -1378,6 +1423,7 @@ const ubus_method UbusServer::sMethods[] = {
+@@ -1378,6 +1423,7 @@ const ubus_method UbusServer::sMethods[]
      OTBR_UBUS_METHOD_NOARG("interfacename", &UbusServer::HandleInterfaceName),
      OTBR_UBUS_METHOD_NOARG("leaderdata", &UbusServer::HandleLeaderData),
      OTBR_UBUS_METHOD_NOARG("neighbor", &UbusServer::HandleNeighbor),
@@ -88,8 +86,6 @@ index 21ee699c..6a85f676 100644
      OTBR_UBUS_METHOD_NOARG("networkdata", &UbusServer::HandleNetworkData),
      OTBR_UBUS_METHOD_NOARG("parent", &UbusServer::HandleParent),
      OTBR_UBUS_METHOD_NOARG("partitionid", &UbusServer::HandlePartitionId),
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index 4a3417cd..2941ec86 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -80,6 +80,7 @@ private:

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3c5c33f64b4d07dc301a85f8fa8fc81e42a128c6 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Mon, 27 Jul 2026 07:30:02 +0200
 Subject: [PATCH] [ubus] add a deprovision method
@@ -20,8 +20,6 @@ was set but never committed.
  src/openwrt/ubus/otubus.hpp |  1 +
  2 files changed, 11 insertions(+)
 
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index f8d4101d..e64c8207 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
 @@ -1234,6 +1234,15 @@ exit:
@@ -40,7 +38,7 @@ index f8d4101d..e64c8207 100644
  static constexpr blobmsg_policy kSetPendingPolicy[] = {
      [0] = {.name = "dataset", .type = BLOBMSG_TYPE_STRING},
  };
-@@ -1331,6 +1340,7 @@ const ubus_method UbusServer::sMethods[] = {
+@@ -1331,6 +1340,7 @@ const ubus_method UbusServer::sMethods[]
      OTBR_UBUS_METHOD_NOARG("status", &UbusServer::HandleStatus),
      OTBR_UBUS_METHOD("provision", &UbusServer::HandleProvision, kProvisionPolicy),
      OTBR_UBUS_METHOD("set_pending", &UbusServer::HandleSetPending, kSetPendingPolicy),
@@ -48,8 +46,6 @@ index f8d4101d..e64c8207 100644
  };
  
  ubus_object_type UbusServer::sObjectType = UBUS_OBJECT_TYPE("otbr", sMethods);
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index c587010d..4a3417cd 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -122,6 +122,7 @@ private:
