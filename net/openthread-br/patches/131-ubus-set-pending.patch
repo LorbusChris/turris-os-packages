@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From bc29b9a9de95061ea10aa3ed8e00fd4e25298195 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Mon, 27 Jul 2026 07:15:04 +0200
 Subject: [PATCH] [ubus] add a set_pending method for scheduling a migration
@@ -23,8 +23,6 @@ answers with NOT_IMPLEMENTED.
  src/openwrt/ubus/otubus.hpp |  1 +
  2 files changed, 28 insertions(+)
 
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index 6e269592..b21b7177 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
 @@ -1232,6 +1232,32 @@ exit:
@@ -60,7 +58,7 @@ index 6e269592..b21b7177 100644
  void UbusServer::HandleDeviceRoleChanged(otDeviceRole aRole)
  {
      blob_buf_init(&mBuf, 0);
-@@ -1293,6 +1319,7 @@ const ubus_method UbusServer::sMethods[] = {
+@@ -1293,6 +1319,7 @@ const ubus_method UbusServer::sMethods[]
      OTBR_UBUS_METHOD_NOARG("version", &UbusServer::HandleVersion),
      OTBR_UBUS_METHOD_NOARG("status", &UbusServer::HandleStatus),
      OTBR_UBUS_METHOD("provision", &UbusServer::HandleProvision, kProvisionPolicy),
@@ -68,8 +66,6 @@ index 6e269592..b21b7177 100644
  };
  
  ubus_object_type UbusServer::sObjectType = UBUS_OBJECT_TYPE("otbr", sMethods);
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index 62476827..550a6ed4 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -121,6 +121,7 @@ private:

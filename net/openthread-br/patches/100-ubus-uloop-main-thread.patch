@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From d4754f2d478de3f0ee76da92bdd807c243cb9c7c Mon Sep 17 00:00:00 2001
 From: Karsten Sperling <ksperling@apple.com>
 Date: Thu, 2 Oct 2025 08:10:30 +1300
 Subject: [PATCH] Ubus: Move ubus / uloop integration onto the main thread
@@ -7,32 +7,81 @@ This is a pre-requisite for sending ubus notifications based on Thread events
 or state changes in a thread-safe way. It also simplifies the integration
 overall and aligns with how the DBus integration is implemented.
 
+Also install the signal handlers at the start of Application::Init, before
+uloop_init() would install its own, and handle SIGINT, which uloop would
+otherwise take over.
+
 Also remove unused blobmsg_json dependency.
 ---
- src/agent/application.cpp       |   5 +
+ src/agent/application.cpp       |  47 ++++---
  src/openwrt/ubus/CMakeLists.txt |   2 -
- src/openwrt/ubus/otubus.cpp     | 226 ++++++++++++++------------------
- src/openwrt/ubus/otubus.hpp     |  72 +++++-----
- 4 files changed, 145 insertions(+), 160 deletions(-)
+ src/openwrt/ubus/otubus.cpp     | 227 ++++++++++++++------------------
+ src/openwrt/ubus/otubus.hpp     |  73 +++++-----
+ 4 files changed, 168 insertions(+), 181 deletions(-)
 
-diff --git a/src/agent/application.cpp b/src/agent/application.cpp
-index e5f27a55..b9c922fd 100644
 --- a/src/agent/application.cpp
 +++ b/src/agent/application.cpp
-@@ -123,6 +123,11 @@ void Application::Init(const std::string &aRestListenAddress, int aRestListenPor
- {
-     CoprocessorType type;
+@@ -121,7 +121,31 @@ Application::Application(Host::ThreadHos
  
-+    // Set up signal handlers before initializing other components.
-+    signal(SIGTERM, HandleSignal); // allow quitting elegantly
-+    signal(SIGINT, HandleSignal);  // ... also on SIGINT
-+    signal(SIGPIPE, SIG_IGN);      // avoid exiting on SIGPIPE
+ void Application::Init(const std::string &aRestListenAddress, int aRestListenPort)
+ {
+-    CoprocessorType type;
++    struct sigaction sa{};
++    CoprocessorType  type;
 +
++    // Set up signal handlers before initializing other components.
++    sigemptyset(&sa.sa_mask);
++    sa.sa_flags = SA_RESETHAND;
++
++    // allow quitting elegantly
++    sa.sa_handler = HandleSignal;
++    if (sigaction(SIGTERM, &sa, nullptr) < 0)
++    {
++        otbrLogWarning("Failed to install SIGTERM handler: %s", strerror(errno));
++    }
++    if (sigaction(SIGINT, &sa, nullptr) < 0)
++    {
++        otbrLogWarning("Failed to install SIGINT handler: %s", strerror(errno));
++    }
++
++    // avoid exiting on SIGPIPE
++    sa.sa_handler = SIG_IGN;
++    sa.sa_flags   = 0;
++    if (sigaction(SIGPIPE, &sa, nullptr) < 0)
++    {
++        otbrLogWarning("Failed to ignore SIGPIPE: %s", strerror(errno));
++    }
+ 
      mHost.Init();
  
-     type = mHost.GetCoprocessorType();
-diff --git a/src/openwrt/ubus/CMakeLists.txt b/src/openwrt/ubus/CMakeLists.txt
-index 9d0a086e..8e868f2b 100644
+@@ -172,26 +196,7 @@ void Application::Deinit(void)
+ 
+ otbrError Application::Run(void)
+ {
+-    struct sigaction sa{};
+-    otbrError        error = OTBR_ERROR_NONE;
+-
+-    sigemptyset(&sa.sa_mask);
+-    sa.sa_flags = SA_RESETHAND;
+-
+-    // allow quitting elegantly
+-    sa.sa_handler = HandleSignal;
+-    if (sigaction(SIGTERM, &sa, nullptr) < 0)
+-    {
+-        otbrLogWarning("Failed to install SIGTERM handler: %s", strerror(errno));
+-    }
+-
+-    // avoid exiting on SIGPIPE
+-    sa.sa_handler = SIG_IGN;
+-    sa.sa_flags   = 0;
+-    if (sigaction(SIGPIPE, &sa, nullptr) < 0)
+-    {
+-        otbrLogWarning("Failed to ignore SIGPIPE: %s", strerror(errno));
+-    }
++    otbrError error = OTBR_ERROR_NONE;
+ 
+ #ifdef HAVE_LIBSYSTEMD
+     if (getenv("SYSTEMD_EXEC_PID") != nullptr)
 --- a/src/openwrt/ubus/CMakeLists.txt
 +++ b/src/openwrt/ubus/CMakeLists.txt
 @@ -35,6 +35,4 @@ target_link_libraries(otbr-ubus PRIVATE
@@ -42,8 +91,6 @@ index 9d0a086e..8e868f2b 100644
 -    blobmsg_json
 -    json-c
  )
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index 8c633d14..5c2a698a 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
 @@ -34,23 +34,18 @@
@@ -86,7 +133,7 @@ index 8c633d14..5c2a698a 100644
      , mSecond(0)
  {
      memset(&mNetworkdataBuf, 0, sizeof(mNetworkdataBuf));
-@@ -78,9 +71,9 @@ UbusServer &UbusServer::GetInstance(void)
+@@ -78,9 +71,9 @@ UbusServer &UbusServer::GetInstance(void
      return *sUbusServerInstance;
  }
  
@@ -119,7 +166,7 @@ index 8c633d14..5c2a698a 100644
  void UbusServer::HandleActiveScanResult(otActiveScanResult *aResult, void *aContext)
  {
      static_cast<UbusServer *>(aContext)->HandleActiveScanResultDetail(aResult);
-@@ -267,28 +246,30 @@ void UbusServer::HandleActiveScanResultDetail(otActiveScanResult *aResult)
+@@ -267,28 +246,30 @@ void UbusServer::HandleActiveScanResultD
  
      if (aResult == nullptr)
      {
@@ -160,7 +207,7 @@ index 8c633d14..5c2a698a 100644
  
  exit:
      return;
-@@ -313,31 +294,24 @@ int UbusServer::UbusScanHandlerDetail(struct ubus_context      *aContext,
+@@ -313,31 +294,24 @@ int UbusServer::UbusScanHandlerDetail(st
      OT_UNUSED_VARIABLE(aMethod);
      OT_UNUSED_VARIABLE(aMsg);
  
@@ -205,7 +252,7 @@ index 8c633d14..5c2a698a 100644
      return 0;
  }
  
-@@ -675,26 +649,16 @@ int UbusServer::UbusLeaveHandlerDetail(struct ubus_context      *aContext,
+@@ -675,26 +649,16 @@ int UbusServer::UbusLeaveHandlerDetail(s
      OT_UNUSED_VARIABLE(aMethod);
      OT_UNUSED_VARIABLE(aMsg);
  
@@ -239,7 +286,7 @@ index 8c633d14..5c2a698a 100644
      return 0;
  }
  int UbusServer::UbusThreadHandler(struct ubus_context      *aContext,
-@@ -714,19 +678,16 @@ int UbusServer::UbusThreadHandler(struct ubus_context      *aContext,
+@@ -714,19 +678,16 @@ int UbusServer::UbusThreadHandler(struct
  
      if (!strcmp(aAction, "start"))
      {
@@ -259,7 +306,7 @@ index 8c633d14..5c2a698a 100644
      AppendResult(error, aContext, aRequest);
      return 0;
  }
-@@ -750,7 +711,6 @@ int UbusServer::UbusParentHandlerDetail(struct ubus_context      *aContext,
+@@ -750,7 +711,6 @@ int UbusServer::UbusParentHandlerDetail(
  
      blob_buf_init(&mBuf, 0);
  
@@ -267,7 +314,7 @@ index 8c633d14..5c2a698a 100644
      SuccessOrExit(error = otThreadGetParentInfo(mHost->GetInstance(), &parentInfo));
  
      jsonArray = blobmsg_open_array(&mBuf, "parent_list");
-@@ -772,7 +732,6 @@ int UbusServer::UbusParentHandlerDetail(struct ubus_context      *aContext,
+@@ -772,7 +732,6 @@ int UbusServer::UbusParentHandlerDetail(
      blobmsg_close_array(&mBuf, jsonArray);
  
  exit:
@@ -275,7 +322,7 @@ index 8c633d14..5c2a698a 100644
      AppendResult(error, aContext, aRequest);
      return error;
  }
-@@ -799,7 +758,6 @@ int UbusServer::UbusNeighborHandlerDetail(struct ubus_context      *aContext,
+@@ -799,7 +758,6 @@ int UbusServer::UbusNeighborHandlerDetai
  
      sJsonUri = blobmsg_open_array(&mBuf, "neighbor_list");
  
@@ -283,7 +330,7 @@ index 8c633d14..5c2a698a 100644
      while (otThreadGetNextNeighborInfo(mHost->GetInstance(), &iterator, &neighborInfo) == OT_ERROR_NONE)
      {
          jsonList = blobmsg_open_table(&mBuf, nullptr);
-@@ -847,8 +805,6 @@ int UbusServer::UbusNeighborHandlerDetail(struct ubus_context      *aContext,
+@@ -847,8 +805,6 @@ int UbusServer::UbusNeighborHandlerDetai
  
      blobmsg_close_array(&mBuf, sJsonUri);
  
@@ -292,7 +339,7 @@ index 8c633d14..5c2a698a 100644
      AppendResult(error, aContext, aRequest);
      return 0;
  }
-@@ -944,8 +900,6 @@ int UbusServer::UbusCommissioner(struct ubus_context      *aContext,
+@@ -944,8 +900,6 @@ int UbusServer::UbusCommissioner(struct
  
      otError error = OT_ERROR_NONE;
  
@@ -301,7 +348,7 @@ index 8c633d14..5c2a698a 100644
      if (!strcmp(aAction, "start"))
      {
          if (otCommissionerGetState(mHost->GetInstance()) == OT_COMMISSIONER_STATE_DISABLED)
-@@ -1010,7 +964,6 @@ int UbusServer::UbusCommissioner(struct ubus_context      *aContext,
+@@ -1010,7 +964,6 @@ int UbusServer::UbusCommissioner(struct
      }
  
  exit:
@@ -309,7 +356,7 @@ index 8c633d14..5c2a698a 100644
      blob_buf_init(&mBuf, 0);
      AppendResult(error, aContext, aRequest);
      return 0;
-@@ -1087,7 +1040,6 @@ int UbusServer::UbusGetInformation(struct ubus_context      *aContext,
+@@ -1087,7 +1040,6 @@ int UbusServer::UbusGetInformation(struc
  
      blob_buf_init(&mBuf, 0);
  
@@ -317,7 +364,7 @@ index 8c633d14..5c2a698a 100644
      if (!strcmp(aAction, "networkname"))
          blobmsg_add_string(&mBuf, "NetworkName", otThreadGetNetworkName(mHost->GetInstance()));
      else if (!strcmp(aAction, "interfacename"))
-@@ -1303,7 +1255,6 @@ int UbusServer::UbusGetInformation(struct ubus_context      *aContext,
+@@ -1303,7 +1255,6 @@ int UbusServer::UbusGetInformation(struc
  
      AppendResult(error, aContext, aRequest);
  exit:
@@ -325,7 +372,7 @@ index 8c633d14..5c2a698a 100644
      return 0;
  }
  
-@@ -1439,7 +1390,6 @@ int UbusServer::UbusSetInformation(struct ubus_context      *aContext,
+@@ -1439,7 +1390,6 @@ int UbusServer::UbusSetInformation(struc
  
      blob_buf_init(&mBuf, 0);
  
@@ -333,7 +380,7 @@ index 8c633d14..5c2a698a 100644
      if (!strcmp(aAction, "networkname"))
      {
          struct blob_attr *tb[SET_NETWORK_MAX];
-@@ -1614,7 +1564,6 @@ int UbusServer::UbusSetInformation(struct ubus_context      *aContext,
+@@ -1614,7 +1564,6 @@ int UbusServer::UbusSetInformation(struc
      }
  
  exit:
@@ -341,7 +388,7 @@ index 8c633d14..5c2a698a 100644
      AppendResult(error, aContext, aRequest);
      return 0;
  }
-@@ -1693,9 +1642,6 @@ void UbusServer::UbusConnectionLost(struct ubus_context *aContext)
+@@ -1693,9 +1642,6 @@ void UbusServer::UbusConnectionLost(stru
  
  int UbusServer::DisplayUbusInit(const char *aPath)
  {
@@ -365,7 +412,7 @@ index 8c633d14..5c2a698a 100644
  }
  
  otError UbusServer::ParseLong(char *aString, long &aLong)
-@@ -1806,52 +1745,85 @@ exit:
+@@ -1806,52 +1745,86 @@ exit:
      return rval;
  }
  
@@ -405,8 +452,9 @@ index 8c633d14..5c2a698a 100644
 +    VerifyOrDie(sInstance == nullptr, "Cannot initialize multiple uloop instances");
 +    VerifyOrDie(uloop_fd_set_cb == nullptr, "An uloop fd set callback is already installed");
 +    otbrLogDebug("Initializing uloop");
-+    sInstance       = this;
-+    uloop_fd_set_cb = &ULoopFDHandler;
++    sInstance            = this;
++    uloop_fd_set_cb      = &ULoopFDHandler;
++    uloop_handle_sigchld = false;
 +    uloop_init();
  }
  
@@ -480,8 +528,6 @@ index 8c633d14..5c2a698a 100644
  }
  
  } // namespace ubus
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index f87e9c1c..77e4237c 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -36,6 +36,7 @@
@@ -557,7 +603,7 @@ index f87e9c1c..77e4237c 100644
  
      /**
       * This method detailly start scan.
-@@ -1075,7 +1064,35 @@ private:
+@@ -1075,7 +1064,36 @@ private:
      void AppendResult(otError aError, struct ubus_context *aContext, struct ubus_request_data *aRequest);
  };
  
@@ -575,7 +621,8 @@ index f87e9c1c..77e4237c 100644
 +     *
 +     * Note: uloop will install signal handlers for SIGINT and SIGTERM if none have been installed yet.
 +     * These handlers only work correctly when using the uloop main loop via uloop_run(). This means
-+     * our otbr::Application handlers MUST be installed before calling this method.
++     * our otbr::Application handlers MUST be installed before calling this method. uloop's SIGCHLD
++     * handling is disabled, since it would reap child processes that it did not start.
 +     */
 +    void Init();
 +
@@ -594,7 +641,7 @@ index f87e9c1c..77e4237c 100644
  {
  public:
      /**
-@@ -1085,7 +1102,6 @@ public:
+@@ -1085,7 +1103,6 @@ public:
       */
      UBusAgent(otbr::Host::RcpHost &aHost)
          : mHost(aHost)
@@ -602,7 +649,7 @@ index f87e9c1c..77e4237c 100644
      {
      }
  
-@@ -1094,14 +1110,8 @@ public:
+@@ -1094,14 +1111,8 @@ public:
       */
      void Init(void);
  

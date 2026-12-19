@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c77338c329bf8b906641a5e472e8791646462ad3 Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Mon, 27 Jul 2026 22:52:46 +0200
 Subject: [PATCH] [ubus] drive threadstart and threadstop through the host
@@ -21,17 +21,17 @@ previously did not.
  src/openwrt/ubus/otubus.cpp | 59 ++++++++++++++++++++++++++++++-------
  1 file changed, 48 insertions(+), 11 deletions(-)
 
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index 86b58aec..21ee699c 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
-@@ -240,25 +240,62 @@ int UbusServer::HandleLeave(ubus_request_data *aRequest)
+@@ -240,25 +240,62 @@ int UbusServer::HandleLeave(ubus_request
  
  int UbusServer::HandleThreadStart(ubus_request_data *aRequest)
  {
 -    otError error = OT_ERROR_NONE;
 +    auto respond = DeferResponse(aRequest);
-+
+ 
+-    SuccessOrExit(error = otIp6SetEnabled(mHost.GetInstance(), true));
+-    SuccessOrExit(error = otThreadSetEnabled(mHost.GetInstance(), true));
 +    // Going through the host abstraction keeps RcpHost's enabled-state
 +    // machine in sync; enabling the stack directly leaves it saying
 +    // disabled, which makes ScheduleMigration() refuse to run and Leave()
@@ -47,9 +47,7 @@ index 86b58aec..21ee699c 100644
 +            // NCP does not implement SetThreadEnabled and does not need it.
 +            error = OT_ERROR_NONE;
 +        }
- 
--    SuccessOrExit(error = otIp6SetEnabled(mHost.GetInstance(), true));
--    SuccessOrExit(error = otThreadSetEnabled(mHost.GetInstance(), true));
++
 +        if (error == OT_ERROR_NONE)
 +        {
 +            otOperationalDatasetTlvs dataset;

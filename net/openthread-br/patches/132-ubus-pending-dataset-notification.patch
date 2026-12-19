@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 143a0237096f75762718271d84759f3c207baf7b Mon Sep 17 00:00:00 2001
 From: Christian Glombek <c.glombek@cosa.systems>
 Date: Mon, 27 Jul 2026 07:18:46 +0200
 Subject: [PATCH] [ubus] notify on pending dataset changes
@@ -21,11 +21,9 @@ signal that the switch has happened, so it is reported as an empty dataset.
  src/openwrt/ubus/otubus.hpp |  1 +
  4 files changed, 58 insertions(+)
 
-diff --git a/src/host/thread_helper.cpp b/src/host/thread_helper.cpp
-index c0cb3ce8..1767643b 100644
 --- a/src/host/thread_helper.cpp
 +++ b/src/host/thread_helper.cpp
-@@ -154,6 +154,11 @@ void ThreadHelper::StateChangedCallback(otChangedFlags aFlags)
+@@ -154,6 +154,11 @@ void ThreadHelper::StateChangedCallback(
          ActiveDatasetChangedCallback();
      }
  
@@ -71,7 +69,7 @@ index c0cb3ce8..1767643b 100644
  void ThreadHelper::AddDeviceRoleHandler(DeviceRoleHandler aHandler)
  {
      mDeviceRoleHandlers.emplace_back(aHandler);
-@@ -778,6 +810,11 @@ void ThreadHelper::AddActiveDatasetChangeHandler(DatasetChangeHandler aHandler)
+@@ -778,6 +810,11 @@ void ThreadHelper::AddActiveDatasetChang
      mActiveDatasetChangeHandlers.push_back(std::move(aHandler));
  }
  
@@ -83,24 +81,22 @@ index c0cb3ce8..1767643b 100644
  void ThreadHelper::DetachGracefully(ResultHandler aHandler)
  {
      otError error = OT_ERROR_NONE;
-diff --git a/src/host/thread_helper.hpp b/src/host/thread_helper.hpp
-index 30efec53..e709bc6b 100644
 --- a/src/host/thread_helper.hpp
 +++ b/src/host/thread_helper.hpp
-@@ -105,6 +105,13 @@ public:
-      */
+@@ -106,6 +106,13 @@ public:
      void AddActiveDatasetChangeHandler(DatasetChangeHandler aHandler);
  
-+    /**
+     /**
 +     * This method adds a callback for pending dataset change.
 +     *
 +     * @param[in]  aHandler   The pending dataset change handler.
 +     */
 +    void AddPendingDatasetChangeHandler(DatasetChangeHandler aHandler);
 +
-     /**
++    /**
       * This method permits unsecure join on port.
       *
+      * @param[in] aPort     The port number.
 @@ -277,6 +284,7 @@ private:
      uint8_t RandomChannelFromChannelMask(uint32_t aChannelMask);
  
@@ -117,8 +113,6 @@ index 30efec53..e709bc6b 100644
  
      std::map<uint16_t, size_t> mUnsecurePortRefCounter;
  
-diff --git a/src/openwrt/ubus/otubus.cpp b/src/openwrt/ubus/otubus.cpp
-index b21b7177..f8d4101d 100644
 --- a/src/openwrt/ubus/otubus.cpp
 +++ b/src/openwrt/ubus/otubus.cpp
 @@ -115,6 +115,8 @@ void UbusServer::Init()
@@ -130,7 +124,7 @@ index b21b7177..f8d4101d 100644
  
  exit:
      return;
-@@ -1273,6 +1275,15 @@ void UbusServer::HandleActiveDatasetChanged(const otOperationalDatasetTlvs &aDat
+@@ -1273,6 +1275,15 @@ void UbusServer::HandleActiveDatasetChan
      ubus_notify(&mContext, &Object(), "active_dataset_changed", mBuf.head, -1);
  }
  
@@ -146,8 +140,6 @@ index b21b7177..f8d4101d 100644
  const ubus_method UbusServer::sMethods[] = {
      OTBR_UBUS_METHOD_NOARG("channel", &UbusServer::HandleChannel),
      OTBR_UBUS_METHOD("setchannel", &UbusServer::HandleSetChannel, kSetChannelPolicy),
-diff --git a/src/openwrt/ubus/otubus.hpp b/src/openwrt/ubus/otubus.hpp
-index 550a6ed4..c587010d 100644
 --- a/src/openwrt/ubus/otubus.hpp
 +++ b/src/openwrt/ubus/otubus.hpp
 @@ -150,6 +150,7 @@ private:
